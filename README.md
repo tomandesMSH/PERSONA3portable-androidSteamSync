@@ -51,6 +51,7 @@ Get the latest APK from the [GitHub Releases](https://github.com/voidsx-dev/p3p-
 - **Save management** — import and export your save files.
 - **Mod manager** — manage RomFS mods from inside the app, including CPK mods such as music replacers.
 - **Device diagnostics** — a read-only report of your device, memory, GPU, and game data.
+- **Steam presence** — optional, off by default: your own Steam account shows you in Persona 3 Portable while you play.
 - **Automatic language** — game text and subtitles follow your device language.
 - **Vulkan renderer** — graphics rendering through Vulkan.
 
@@ -109,6 +110,18 @@ A **PS2 pad on a USB (OTG) adapter** is supported too, with any layout. If some 
 While playing, the controller's **Home (Guide)** button opens the Quick menu.
 
 Controller support is new. If a controller does not work, report it with its name and ids (the mapping screen lists them) and your `nx.log`.
+
+---
+
+## Steam
+
+Off by default. In the launcher's **Steam** card, turn it on and log in with your own Steam account, which must own Persona 3 Portable. While the game is in the foreground, Steam shows you online and playing it.
+
+- Your password is sent to Steam encrypted and is never stored. The access token Steam gives is stored on the phone, encrypted with the Android Keystore. **Log out** deletes it; to revoke it at Steam too, remove the device in Steam's settings (Security, authorized devices).
+- If you are already playing on another device, that session is left alone and this one is not shown until it ends.
+- Without a connection, or if Steam fails, the game plays as usual.
+
+This fork is a separate app (`io.github.p3pandroid.steam`, "P3P Steam") and installs next to the original. Both use the same `Persona 3 Portable` folder (saves, settings, prepared shaders): do not run the two at the same time.
 
 ---
 
