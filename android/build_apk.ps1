@@ -114,6 +114,7 @@ if ($Game -eq "p3p" -and $Nce) {
         if (-not (Test-Path -LiteralPath $license -PathType Leaf)) { throw "missing compiler license: $license" }
         [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($apk, $license, "assets/licenses/$name", "Optimal") | Out-Null
     }
+    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($apk, "$root\games\p3p\achievements.txt", "assets/achievements.txt", "Optimal") | Out-Null
     if (@($apk.Entries | Where-Object { $_.FullName.EndsWith(".spv") -or $_.FullName.StartsWith("assets/spirv/") }).Count) {
         throw "P3P must generate game shaders locally; bundled SPIR-V is not allowed"
     }
