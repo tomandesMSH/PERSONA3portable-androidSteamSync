@@ -7,9 +7,10 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.zip.GZIPOutputStream;
 
-/** Steam on the desktop JVM, without Steam: the wire format, the WebSocket framing and the packets. */
+/** Steam on the desktop JVM, without Steam: the wire format, the WebSocket framing and the session's decisions. */
 public class SteamTest {
     static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
 
@@ -116,10 +117,114 @@ public class SteamTest {
                 .equals(Arrays.asList("cmp1-fra1.steamserver.net:27020")), "server list");
     }
 
+    // ---- the session, with a pretend Steam ----
+
+    static final class Steam implements SteamSession.Opener, SteamSession.Store {
+        final List<String> did = new CopyOnWriteArrayList<>();
+        volatile SteamConnection.Listener listener;
+        volatile boolean offline, rejected;
+
+        @Override
+        public SteamSession.Wire open(SteamConnection.Listener l) throws IOException {
+            if (offline) throw new IOException("no network");
+            listener = l;
+            did.add("open");
+            return new SteamSession.Wire() {
+                @Override
+                public void send(int emsg, Proto.Writer body) throws IOException {
+                    if (emsg != SteamConnection.GAMES_PLAYED) {
+                        did.add("" + emsg);
+                        return;
+                    }
+                    List<Proto.Message> games = Proto.Message.parse(body.toByteArray()).messages(1);
+                    did.add("play " + (games.isEmpty() ? 0 : games.get(0).number(2, 0)));
+                }
+
+                @Override
+                public void session(long steamId, int sessionId) {}
+
+                @Override
+                public void close() { did.add("close"); }
+
+                @Override
+                public boolean is(SteamConnection c) { return true; }
+            };
+        }
+
+        void says(int emsg, Proto.Writer body) throws Exception {
+            listener.onMessage(null, new SteamConnection.Packet(emsg, Proto.Message.parse(new byte[0]), body.toByteArray()));
+        }
+
+        void waits(String... expected) throws Exception {
+            List<String> want = Arrays.asList(expected);
+            for (int k = 0; k < 100 && !did.equals(want); k++) Thread.sleep(20);
+            check(did.equals(want), "expected " + want + ", got " + did);
+        }
+
+        @Override public String token() { return "token"; }
+        @Override public String account() { return "someone"; }
+        @Override public int loginId() { return 7; }
+        @Override public byte[] machineId() { return new byte[0]; }
+        @Override public void rejected() { rejected = true; }
+        @Override public void log(String line) { check(!line.contains("token"), "the token in the log"); }
+    }
+
+    static Proto.Writer result(int r) { return new Proto.Writer().varint(1, r); }
+
+    static Proto.Writer blocked(boolean b) { return new Proto.Writer().bool(2, b).varint(3, b ? 570 : 0); }
+
+    static void session() throws Exception {
+        Steam steam = new Steam();
+        SteamSession s = new SteamSession(1809700, steam, steam);
+        s.foreground(true);
+        steam.waits("open", "5514");
+        steam.says(751, result(1));
+        steam.says(9600, blocked(false));
+        steam.waits("open", "5514", "716", "play 1809700");
+        steam.says(9600, blocked(false));  // told again, not sent again
+        s.foreground(false);
+        steam.waits("open", "5514", "716", "play 1809700", "play 0");
+        s.foreground(true);
+        steam.waits("open", "5514", "716", "play 1809700", "play 0", "716", "play 1809700");
+
+        // Playing elsewhere: nothing is announced, and no message that would stop the other device, until it ends.
+        steam = new Steam();
+        s = new SteamSession(1809700, steam, steam);
+        s.foreground(true);
+        steam.waits("open", "5514");
+        steam.says(751, result(1));
+        steam.says(9600, blocked(true));
+        s.foreground(false);
+        s.foreground(true);
+        Thread.sleep(300);
+        steam.waits("open", "5514");
+        steam.says(9600, blocked(false));
+        steam.waits("open", "5514", "716", "play 1809700");
+
+        // The other device starts later: Steam logs this session off, and it does not fight for it.
+        steam.says(757, result(6));
+        Thread.sleep(300);
+        steam.waits("open", "5514", "716", "play 1809700", "close");
+
+        // A refused token is not tried again.
+        steam = new Steam();
+        s = new SteamSession(1809700, steam, steam);
+        s.foreground(true);
+        steam.waits("open", "5514");
+        steam.says(751, result(15));
+        steam.waits("open", "5514", "close");
+        check(steam.rejected, "rejected");
+        s.foreground(false);
+        s.foreground(true);
+        Thread.sleep(200);
+        steam.waits("open", "5514", "close");
+    }
+
     public static void main(String[] args) throws Exception {
         proto();
         webSocket();
         packets();
+        session();
         System.out.println("steam checks passed");
     }
 }
