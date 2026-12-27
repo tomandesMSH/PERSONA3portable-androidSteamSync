@@ -121,7 +121,7 @@ Off by default. In the launcher's **Steam** card, turn it on and log in with you
 - Your password is sent to Steam encrypted and is never stored. The access token Steam gives is stored on the phone, encrypted with the Android Keystore. **Log out** deletes it; to revoke it at Steam too, remove the device in Steam's settings (Security, authorized devices).
 - If you are already playing on another device, that session is left alone and this one is not shown until it ends.
 - **Achievements** lists the game's achievements and which ones you have. You can unlock or remove them there, one at a time and after a confirmation. This changes your real Steam profile; removing one loses its date. Valve does not endorse tools that do this: use it at your own risk.
-- The game still reports its own trophies, and each is one of Steam's achievements (`games/p3p/achievements.txt`). What your save had already reached does not count, only what you reach while playing. For now the game only says which achievement would unlock: none does until its rule is marked as verified.
+- The game still reports its own trophies, and each is one of Steam's achievements (`games/p3p/achievements.txt`). What your save had already reached does not count, only what you reach while playing. It is unlocked on Steam as you earn it, or once there is a connection again, and the game says so when Steam has it.
 - Without a connection, or if Steam fails, the game plays as usual.
 
 This fork is a separate app (`io.github.p3pandroid.steam`, "P3P Steam") and installs next to the original. Both use the same `Persona 3 Portable` folder (saves, settings, prepared shaders): do not run the two at the same time.
