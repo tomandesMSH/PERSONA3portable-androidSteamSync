@@ -10,8 +10,10 @@ constexpr uint64_t kTextSize = 0x38d0a0;
 constexpr uint64_t kEvent = 0x229f70;       // (event, value, count)
 constexpr uint64_t kAward = 0x26c700;       // (trophy)
 constexpr uint64_t kSavePointer = 0x70e800;  // -> the state that goes into a save
-constexpr uint64_t kCounters = 0x4fe8;
+constexpr uint64_t kPersonaTable = 0x70e210;  // -> -> 256 entries of 14 bytes
+constexpr uint64_t kCounters = 0x4fe8, kCompendium = 0x12cc, kCompendiumStride = 0x34;
 constexpr uint64_t kStatsAlreadyMaxed = 0x22441c;  // the return address of the "already at the maximum" report
+constexpr int kPersonas = 256;
 
 struct Word {
     uint64_t at;
@@ -52,6 +54,17 @@ inline bool fresh(int trophy, const Before& b) {
         case 31: return b.weaknesses < 100;
         default: return trophy >= 1 && trophy <= 35;  // reported once, as it happens
     }
+}
+
+// Percent registered, as the game computes it (main+1e1a90). registered: one bit per Persona.
+inline int compendium_percent(const uint64_t registered[4], const uint8_t* table) {
+    int have = 0, all = 0;
+    for (int i = 0; i < kPersonas; i++) {
+        const uint8_t* e = table + i * 14;
+        if ((registered[i / 64] >> (i % 64) & 1) && !(e[1] & 3)) have++;
+        if (!((e[0] | e[1] << 8) & 0x328)) all++;
+    }
+    return all ? have * 100 / all : 0;
 }
 
 }  // namespace p3p_trophies
