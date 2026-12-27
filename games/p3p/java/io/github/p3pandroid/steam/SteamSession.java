@@ -81,6 +81,7 @@ public final class SteamSession implements SteamConnection.Listener {
     private boolean foreground, loggedOn, blocked, stateKnown, announced, gaveUp;
     private Wire wire;
     private Stats stats;  // of this connection, once logged on
+    private String completion;
     private int generation;  // of the connection: late events of an older one are ignored
     private long retry = FIRST_RETRY_MS, notBefore;  // System.nanoTime() / 1000000
     private ScheduledFuture<?> reconnect, heartbeat, linger;
@@ -188,18 +189,38 @@ public final class SteamSession implements SteamConnection.Listener {
         }, 0);
     }
 
+    /** The achievement for having all the others: added when one that is earned completes them. Null: none. */
+    public void completion(final String api) {
+        post(new Step() {
+            @Override
+            public void run() { completion = api; }
+        }, 0);
+    }
+
+    private boolean completed() {
+        if (completion == null) return false;
+        for (Stats.Achievement a : stats.achievements()) if (a.unlocked == a.api.equals(completion)) return false;
+        return stats.find(completion) != null;
+    }
+
     private void sendQueued() throws IOException {
         if (wire == null || stats == null) return;
+        boolean any = false;
         for (String api : store.queued()) {
             try {
                 boolean changed = stats.set(api, true);
                 store.unqueue(api);
                 store.log("steam: " + api + (changed ? " unlocked" : " was unlocked already"));
+                any |= changed;
                 if (changed && listener != null) listener.unlocked(stats.find(api));
             } catch (Stats.Refused e) {  // kept for the next log on, unless it can never be
                 store.log("steam: " + e.getMessage());
                 if (e.forever) store.unqueue(api);
             }
+        }
+        if (any && completed()) {
+            store.queue(completion);
+            sendQueued();
         }
     }
 
