@@ -3,13 +3,19 @@ package io.github.p3pandroid.steam;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
+
+import javax.net.ssl.HttpsURLConnection;
 
 /**
  * A connection to one of Steam's connection managers (CM): Steam's messages over a WebSocket. A message is its number
@@ -41,6 +47,27 @@ public final class SteamConnection {
         public Proto.Message body() throws IOException { return Proto.Message.parse(raw); }
 
         int result() { return header.integer(13, FAIL); }
+    }
+
+    static List<String> servers() throws IOException {
+        HttpsURLConnection c = (HttpsURLConnection) new URL(
+                "https://api.steampowered.com/ISteamDirectory/GetCMListForConnect/v1/?cellid=0&cmtype=websockets&maxcount=20")
+                .openConnection();
+        c.setConnectTimeout(CONNECT_MS);
+        c.setReadTimeout(CONNECT_MS);
+        try (InputStream in = c.getInputStream()) {
+            return parseServers(new String(readAll(in, 1 << 20), StandardCharsets.UTF_8));
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    // The list comes ordered by load.
+    static List<String> parseServers(String json) {
+        List<String> out = new ArrayList<>();
+        Matcher m = Pattern.compile("\"endpoint\"\\s*:\\s*\"([A-Za-z0-9.-]+:\\d{1,5})\"").matcher(json);
+        while (m.find()) out.add(m.group(1));
+        return out;
     }
 
     static byte[] pack(int emsg, byte[] header, byte[] body) {
