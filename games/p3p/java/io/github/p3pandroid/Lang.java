@@ -1046,6 +1046,13 @@ final class Lang {
         put("Enter the code Steam sent you by e-mail.", "Saisissez le code que Steam vous a envoyé par e-mail.", "Gib den Code ein, den Steam dir per E-Mail geschickt hat.", "Inserisci il codice che Steam ti ha inviato via e-mail.", "Digite o código que a Steam enviou por e-mail.", "Steamからメールで届いたコードを入力してください。", "Steam이 이메일로 보낸 코드를 입력하세요.", "请输入 Steam 通过电子邮件发送的验证码。", "請輸入 Steam 透過電子郵件寄送的代碼。");
         put("Enter the code from the Steam app.", "Saisissez le code de l'application Steam.", "Gib den Code aus der Steam-App ein.", "Inserisci il codice dell'app di Steam.", "Digite o código do app da Steam.", "Steamアプリのコードを入力してください。", "Steam 앱의 코드를 입력하세요.", "请输入 Steam 应用中的验证码。", "請輸入 Steam 應用程式中的代碼。");
         put("That code is wrong. Try again.", "Ce code est incorrect. Réessayez.", "Der Code ist falsch. Versuche es erneut.", "Il codice è errato. Riprova.", "Código incorreto. Tente de novo.", "コードが違います。もう一度お試しください。", "코드가 올바르지 않습니다. 다시 시도하세요.", "验证码错误，请重试。", "代碼錯誤，請重試。");
+        // Steam achievements (Launcher, AchievementsActivity, GameActivity)
+        put("Steam achievements", "Succès Steam", "Steam-Errungenschaften", "Achievement di Steam", "Conquistas da Steam", "Steamの実績", "Steam 도전 과제", "Steam 成就", "Steam 成就");
+        put("Refresh", "Actualiser", "Aktualisieren", "Aggiorna", "Atualizar", "更新", "새로 고침", "刷新", "重新整理");
+        put("Loading achievements…", "Chargement des succès…", "Errungenschaften werden geladen…", "Caricamento degli achievement…", "Carregando conquistas…", "実績を読み込み中…", "도전 과제 불러오는 중…", "正在加载成就…", "正在載入成就…");
+        put("Steam did not accept the request (error %d).", "Steam n'a pas accepté la demande (erreur %d).", "Steam hat die Anfrage nicht angenommen (Fehler %d).", "Steam non ha accettato la richiesta (errore %d).", "A Steam não aceitou o pedido (erro %d).", "Steamがリクエストを受け付けませんでした（エラー %d）。", "Steam이 요청을 받아들이지 않았습니다(오류 %d).", "Steam 未接受请求（错误 %d）。", "Steam 未接受要求（錯誤 %d）。");
+        put("Steam gave no achievements for this game.", "Steam n'a fourni aucun succès pour ce jeu.", "Steam hat für dieses Spiel keine Errungenschaften geliefert.", "Steam non ha fornito achievement per questo gioco.", "A Steam não informou conquistas para este jogo.", "このゲームの実績をSteamから取得できませんでした。", "Steam에서 이 게임의 도전 과제를 받지 못했습니다.", "Steam 未提供此游戏的成就。", "Steam 未提供此遊戲的成就。");
+        put("%d of %d unlocked", "%d sur %d débloqués", "%d von %d freigeschaltet", "%d di %d sbloccati", "%d de %d desbloqueadas", "%d / %d 解除済み", "%d / %d 달성", "已解锁 %d / %d", "已解鎖 %d / %d");
 
     }
 }
