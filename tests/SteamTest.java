@@ -296,6 +296,26 @@ public class SteamTest {
         check(steam.did.equals(Arrays.asList("open", "5514")), "the connection stayed");
     }
 
+    // Every other one unlocked: the last one follows by itself, but only when one is earned.
+    static void completion() throws Exception {
+        for (final boolean last : new boolean[] {true, false}) {
+            Steam steam = new Steam();
+            Earned told = new Earned();
+            steam.server.values.put(1, last ? 0x80000004 : 4);  // B and C, or only C; D is missing
+            SteamSession s = new SteamSession(1809700, steam, told, steam);
+            s.completion("A");
+            s.foreground(true);
+            steam.waits("open", "5514");
+            steam.says(751, result(1));
+            Thread.sleep(100);
+            check(steam.server.stored.isEmpty(), "nothing earned, nothing sent");
+            s.unlock("D");
+            for (int k = 0; k < 100 && told.names.size() < (last ? 2 : 1); k++) Thread.sleep(20);
+            Thread.sleep(100);
+            check(told.names.equals(last ? Arrays.asList("Four", "One") : Arrays.asList("Four")), "completion: " + told.names);
+        }
+    }
+
     static void rules() throws Exception {
         try (Reader in = new InputStreamReader(new FileInputStream("games/p3p/achievements.txt"), "UTF-8")) {
             Rules r = Rules.read(in);
@@ -504,6 +524,7 @@ public class SteamTest {
             packets();
             achievements();
             queue();
+            completion();
             rules();
             manager();
             session();
