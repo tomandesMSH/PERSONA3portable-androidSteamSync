@@ -22,4 +22,36 @@ constexpr Word kExpected[] = {{0x229f60, 0x52800022}, {0x229f64, 0x14000003}, {0
                               {0x26c6f0, 0x14000004}, {0x26c700, 0x2a1f03e0}, {0x26c704, 0xd65f03c0},
                               {0x1e3be0, 0xf0002948}, {0x1e3be4, 0xf9440108}, {0x1e3be8, 0x5289fd09}};
 
+// The game's counters as they were before the event.
+struct Before {
+    uint32_t fusions = 0, links = 0, leads = 0, all_out = 0, weaknesses = 0, bought = 0;
+    int compendium = 100;  // percent
+    bool stats_maxed = false;
+};
+
+inline Before counters(const uint32_t* c) {  // c: at kCounters
+    Before b;
+    b.fusions = c[0xc8 / 4], b.links = c[0xcc / 4], b.leads = c[0xd0 / 4];
+    b.all_out = c[0xd4 / 4], b.weaknesses = c[0xd8 / 4], b.bought = c[0xdc / 4];
+    return b;
+}
+
+// The game awards a trophy each time its condition holds, also when it held before (a save from another console, say).
+// True when it was not met before this event.
+inline bool fresh(int trophy, const Before& b) {
+    switch (trophy) {
+        case 10: return b.fusions < 50;
+        case 15: return !b.stats_maxed;
+        case 17: return b.compendium < 100;
+        case 19: return b.links < 22;
+        case 20: return (b.leads & 0x11) != 0x11;
+        case 23: return b.bought < 5;
+        case 24: return b.compendium < 50;
+        case 25: return b.links < 10;
+        case 30: return b.all_out < 50;
+        case 31: return b.weaknesses < 100;
+        default: return trophy >= 1 && trophy <= 35;  // reported once, as it happens
+    }
+}
+
 }  // namespace p3p_trophies
