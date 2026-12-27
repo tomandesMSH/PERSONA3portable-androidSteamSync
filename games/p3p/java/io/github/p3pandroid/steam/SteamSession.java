@@ -170,17 +170,29 @@ public final class SteamSession implements SteamConnection.Listener {
         int id = store.loginId();
         // The log on's own id (the "private IP") tells this session from the player's others behind the same router:
         // with the same one, Steam would log the other off.
-        wire.session(ANY_ACCOUNT, 0);
-        wire.send(SteamConnection.LOG_ON, new Proto.Writer().uint32(1, SteamConnection.PROTOCOL).uint32(2, id)
-                .uint32(3, 0).uint32(5, 1771).string(6, "english").uint32(7, SteamLogin.OS_ANDROID).bool(8, true)
-                .message(11, new Proto.Writer().fixed32(1, id)).bytes(30, store.machineId())
-                .string(50, store.account()).string(96, "P3P Android").bool(102, true).string(108, token));
+        logOn(wire, store, token, id);
         post(new Step() {
             @Override
             public void run() throws IOException {
                 if (mine == generation && wire != null && !loggedOn) throw new IOException("no answer to the log on");
             }
         }, 20000);
+    }
+
+    static void logOn(Wire wire, Store store, String token, int id) throws IOException {
+        wire.session(ANY_ACCOUNT, 0);
+        wire.send(SteamConnection.LOG_ON, new Proto.Writer().uint32(1, SteamConnection.PROTOCOL).uint32(2, id)
+                .uint32(3, 0).uint32(5, 1771).string(6, "english").uint32(7, SteamLogin.OS_ANDROID).bool(8, true)
+                .message(11, new Proto.Writer().fixed32(1, id)).bytes(30, store.machineId())
+                .string(50, store.account()).string(96, "P3P Android").bool(102, true).string(108, token));
+    }
+
+    /** The interval Steam asks for in its answer to the log on, in ms. */
+    static long heartbeat(Proto.Message m) { return 1000L * Math.max(5, Math.min(60, m.integer(2, 9))); }
+
+    static boolean tokenRefused(int result) {
+        return result == INVALID_PASSWORD || result == ACCESS_DENIED || result == REVOKED || result == EXPIRED
+                || result == INVALID_SIGNATURE;
     }
 
     @Override
@@ -221,7 +233,7 @@ public final class SteamSession implements SteamConnection.Listener {
         retry = FIRST_RETRY_MS;
         wire.session(p.header.number(1, 0), p.header.integer(2, 0));
         final int mine = generation;
-        final long every = 1000L * Math.max(5, Math.min(60, m.integer(2, 9)));
+        final long every = heartbeat(m);
         heartbeat = post(new Step() {
             @Override
             public void run() throws IOException {
@@ -262,8 +274,7 @@ public final class SteamSession implements SteamConnection.Listener {
     }
 
     private void refused(int result) {
-        if (result == INVALID_PASSWORD || result == ACCESS_DENIED || result == REVOKED || result == EXPIRED
-                || result == INVALID_SIGNATURE) {
+        if (tokenRefused(result)) {
             gaveUp = true;
             store.rejected();
         } else if (result == RATE_LIMIT || result == THROTTLED || result == REPLACED) {
