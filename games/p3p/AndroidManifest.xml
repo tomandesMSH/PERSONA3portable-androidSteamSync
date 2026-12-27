@@ -72,6 +72,13 @@
             android:screenOrientation="sensorLandscape"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
+        <!-- Steam achievements: the list, and unlocking or removing one by hand. -->
+        <activity
+            android:name="io.github.p3pandroid.AchievementsActivity"
+            android:exported="false"
+            android:theme="@style/Fullscreen"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
         <!-- Prepares the game once: checks the player's NSP and keys and translates its shaders (libp3pimport.so with
              libspirvharness.so, the shader translator). Its own process, so the translator's runtime never shares
              the game's. -->
