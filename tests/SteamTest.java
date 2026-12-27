@@ -3,9 +3,13 @@ package io.github.p3pandroid.steam;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.Arrays;
+import java.util.List;
+import java.util.zip.GZIPOutputStream;
 
-/** Steam on the desktop JVM, without Steam: the wire format and the WebSocket framing. */
+/** Steam on the desktop JVM, without Steam: the wire format, the WebSocket framing and the packets. */
 public class SteamTest {
     static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
 
@@ -92,9 +96,30 @@ public class SteamTest {
         }
     }
 
+    static byte[] sized(byte[] m) {
+        return ByteBuffer.allocate(4 + m.length).order(ByteOrder.LITTLE_ENDIAN).putInt(m.length).put(m).array();
+    }
+
+    static void packets() throws Exception {
+        byte[] none = new byte[0];
+        byte[] one = SteamConnection.pack(751, new Proto.Writer().varint(2, 5).toByteArray(), new Proto.Writer().varint(1, 1).toByteArray());
+        check((one[3] & 0x80) != 0 && SteamConnection.unpack(one).get(0).emsg == 751, "protobuf flag");
+        byte[] both = join(sized(one), sized(SteamConnection.pack(9600, none, none)));
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        try (GZIPOutputStream g = new GZIPOutputStream(zip)) { g.write(both); }
+        for (Proto.Writer body : new Proto.Writer[] {new Proto.Writer().bytes(2, both),
+                new Proto.Writer().varint(1, both.length).bytes(2, zip.toByteArray())}) {
+            List<SteamConnection.Packet> l = SteamConnection.unpack(SteamConnection.pack(1, none, body.toByteArray()));
+            check(l.size() == 2 && l.get(0).header.integer(2, 0) == 5 && l.get(0).body().integer(1, 0) == 1 && l.get(1).emsg == 9600, "Multi");
+        }
+        check(SteamConnection.parseServers("{\"serverlist\":[{\"endpoint\":\"cmp1-fra1.steamserver.net:27020\",\"legacy_endpoint\":\"x:1\"}]}")
+                .equals(Arrays.asList("cmp1-fra1.steamserver.net:27020")), "server list");
+    }
+
     public static void main(String[] args) throws Exception {
         proto();
         webSocket();
+        packets();
         System.out.println("steam checks passed");
     }
 }
