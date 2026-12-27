@@ -17,8 +17,11 @@ import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.List;
 import java.util.Properties;
 
 import javax.crypto.Cipher;
@@ -34,11 +37,18 @@ import javax.crypto.spec.GCMParameterSpec;
 public final class Account implements SteamSession.Store {
     private static final String TAG = "p3p", KEY = "steam_token", STORE = "AndroidKeyStore";
 
-    private final File file;
+    private final File file, queue;
 
-    public Account(Context c) { file = new File(c.getFilesDir(), "steam.properties"); }
+    public Account(Context c) {
+        file = new File(c.getFilesDir(), "steam.properties");
+        queue = new File(c.getFilesDir(), "steam-queue.properties");
+    }
 
-    private synchronized Properties load() {
+    private Properties load() { return load(file); }
+
+    private boolean save(Properties p) { return save(file, p); }
+
+    private synchronized Properties load(File file) {
         Properties p = new Properties();
         try (InputStream in = new FileInputStream(file)) {
             p.load(in);
@@ -48,7 +58,7 @@ public final class Account implements SteamSession.Store {
     }
 
     // Written aside and renamed: the other process never reads half a file.
-    private synchronized boolean save(Properties p) {
+    private synchronized boolean save(File file, Properties p) {
         File next = new File(file.getPath() + ".new");
         try (OutputStream out = new FileOutputStream(next)) {
             p.store(out, null);
@@ -180,6 +190,32 @@ public final class Account implements SteamSession.Store {
     public String achievements() { return load().getProperty("achievements"); }
 
     public void countAchievements(int unlocked, int all) { put("achievements", unlocked + "/" + all); }
+
+    // Earned and not on Steam yet: a file of its own, that only the game writes. Each belongs to the account that earned
+    // it, and waits for that one if another logs in.
+    private String queuePrefix() { return load().getProperty("steamid", "") + "/"; }
+
+    @Override
+    public synchronized List<String> queued() {
+        List<String> out = new ArrayList<>();
+        String prefix = queuePrefix();
+        for (String k : load(queue).stringPropertyNames()) if (k.startsWith(prefix)) out.add(k.substring(prefix.length()));
+        Collections.sort(out);
+        return out;
+    }
+
+    @Override
+    public synchronized void queue(String api) {
+        Properties p = load(queue);
+        p.setProperty(queuePrefix() + api, "1");
+        if (!save(queue, p)) log("steam: " + api + " could not be written down");
+    }
+
+    @Override
+    public synchronized void unqueue(String api) {
+        Properties p = load(queue);
+        if (p.remove(queuePrefix() + api) != null) save(queue, p);
+    }
 
     @Override
     public void log(String line) { Log.i(TAG, line); }

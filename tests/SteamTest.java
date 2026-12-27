@@ -261,6 +261,37 @@ public class SteamTest {
         check(stats(slow).set("A", true) && slow.stored.size() == 1, "shown late: waited for, not sent again");
     }
 
+    static final class Earned implements SteamSession.Unlocked {
+        final List<String> names = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void unlocked(Stats.Achievement a) { names.add(a.name("english")); }
+    }
+
+    // Earned with no connection: kept, sent after the log on, and told once Steam has it.
+    static void queue() throws Exception {
+        Steam steam = new Steam();
+        Earned told = new Earned();
+        steam.server.values.put(1, 0x80000000);
+        SteamSession s = new SteamSession(1809700, steam, told, steam);
+        for (String api : new String[] {"A", "B", "C", "NOPE"}) s.unlock(api);
+        for (int k = 0; k < 100 && steam.queue.size() < 4; k++) Thread.sleep(20);
+        check(steam.queue.size() == 4 && steam.server.stored.isEmpty(), "written down");
+        s.foreground(true);
+        steam.waits("open", "5514");
+        steam.server.refuse = 2;
+        steam.says(751, result(1));
+        for (int k = 0; k < 100 && steam.queue.size() > 1; k++) Thread.sleep(20);
+        Thread.sleep(100);
+        check(steam.queue.equals(Arrays.asList("A")) && told.names.isEmpty(), "a refused one is kept, the impossible ones are not");
+        steam.server.refuse = 1;
+        s.unlock("D");
+        for (int k = 0; k < 100 && told.names.size() < 2; k++) Thread.sleep(20);
+        check(steam.queue.isEmpty() && told.names.equals(Arrays.asList("One", "Four")), "told: " + told.names);
+        check(steam.server.values.get(1) == 0x80000001, "added to what was there");
+        check(steam.did.equals(Arrays.asList("open", "5514")), "the connection stayed");
+    }
+
     /** The launcher's own connection: it answers the log on at once. */
     static void manager() throws Exception {
         final int[] answer = {1}, opened = {0};
@@ -315,6 +346,7 @@ public class SteamTest {
         volatile SteamConnection.Listener listener;
         volatile boolean offline, rejected;
         final Server server = new Server();
+        final List<String> queue = new CopyOnWriteArrayList<>();
 
         @Override
         public SteamSession.Wire open(SteamConnection.Listener l) throws IOException {
@@ -361,6 +393,9 @@ public class SteamTest {
         @Override public int loginId() { return 7; }
         @Override public byte[] machineId() { return new byte[0]; }
         @Override public void rejected() { rejected = true; }
+        @Override public List<String> queued() { return new ArrayList<>(queue); }
+        @Override public void queue(String api) { if (!queue.contains(api)) queue.add(api); }
+        @Override public void unqueue(String api) { queue.remove(api); }
         @Override public void log(String line) { check(!line.contains("token"), "the token in the log"); }
     }
 
@@ -370,7 +405,7 @@ public class SteamTest {
 
     static void session() throws Exception {
         Steam steam = new Steam();
-        SteamSession s = new SteamSession(1809700, steam, steam);
+        SteamSession s = new SteamSession(1809700, steam, null, steam);
         s.foreground(true);
         steam.waits("open", "5514");
         steam.says(751, result(1));
@@ -384,7 +419,7 @@ public class SteamTest {
 
         // Playing elsewhere: nothing is announced, and no message that would stop the other device, until it ends.
         steam = new Steam();
-        s = new SteamSession(1809700, steam, steam);
+        s = new SteamSession(1809700, steam, null, steam);
         s.foreground(true);
         steam.waits("open", "5514");
         steam.says(751, result(1));
@@ -403,7 +438,7 @@ public class SteamTest {
 
         // A refused token is not tried again.
         steam = new Steam();
-        s = new SteamSession(1809700, steam, steam);
+        s = new SteamSession(1809700, steam, null, steam);
         s.foreground(true);
         steam.waits("open", "5514");
         steam.says(751, result(15));
@@ -419,7 +454,7 @@ public class SteamTest {
     static void recovery() throws Exception {
         Steam steam = new Steam();
         steam.offline = true;
-        SteamSession s = new SteamSession(1809700, steam, steam);
+        SteamSession s = new SteamSession(1809700, steam, null, steam);
         s.foreground(true);
         Thread.sleep(500);
         check(steam.did.isEmpty(), "offline");
@@ -444,6 +479,7 @@ public class SteamTest {
             webSocket();
             packets();
             achievements();
+            queue();
             manager();
             session();
         }

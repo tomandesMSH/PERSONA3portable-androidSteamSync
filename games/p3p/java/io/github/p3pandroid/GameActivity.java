@@ -69,7 +69,7 @@ public class GameActivity extends NativeActivity {
         liveConfig = Launcher.readConfig(new java.io.File(Launcher.dataDir(), "config.txt"));
         try {
             Account account = new Account(getApplicationContext());
-            if (account.enabled() && account.loggedIn()) steam = new SteamSession(STEAM_APP, account);
+            if (account.enabled() && account.loggedIn()) steam = new SteamSession(STEAM_APP, account, null);
         } catch (Throwable ignored) {  // the game does not need Steam
         }
     }

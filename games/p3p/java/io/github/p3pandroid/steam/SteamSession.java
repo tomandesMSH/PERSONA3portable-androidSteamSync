@@ -1,6 +1,7 @@
 package io.github.p3pandroid.steam;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
@@ -10,6 +11,9 @@ import java.util.concurrent.TimeUnit;
  * The player's Steam session while the game runs: logs on with the refresh token, shows the game while it is in the
  * foreground, takes it away when it leaves, and comes back after the network was lost. Everything happens on a thread of
  * its own and no error leaves it: the game never waits for Steam nor notices that it failed.
+ *
+ * Achievements earned (unlock) are written down first and taken off the list once Steam has them, so that one earned
+ * without a network is not lost. This class only ever adds them.
  *
  * Playing on another device: Steam says so (PlayingSessionState, "blocked") after the log on and whenever it changes.
  * While blocked the game is not announced; Steam's message that would stop the other session is not used anywhere.
@@ -30,6 +34,18 @@ public final class SteamSession implements SteamConnection.Listener {
         void rejected();
 
         void log(String line);
+
+        /** Achievements of this account that Steam does not have yet, by their API name. */
+        List<String> queued();
+
+        void queue(String api);
+
+        void unqueue(String api);
+    }
+
+    /** Told, on the session's thread, once Steam has an achievement that was just earned. */
+    public interface Unlocked {
+        void unlocked(Stats.Achievement a);
     }
 
     /** Opens connections: SteamConnection.open, or a pretend Steam in the tests. */
@@ -59,10 +75,12 @@ public final class SteamSession implements SteamConnection.Listener {
     private final int app;
     private final Store store;
     private final Opener opener;
+    private final Unlocked listener;
     private final ScheduledThreadPoolExecutor thread;
     // All of these belong to `thread`.
     private boolean foreground, loggedOn, blocked, stateKnown, announced, gaveUp;
     private Wire wire;
+    private Stats stats;  // of this connection, once logged on
     private int generation;  // of the connection: late events of an older one are ignored
     private long retry = FIRST_RETRY_MS, notBefore;  // System.nanoTime() / 1000000
     private ScheduledFuture<?> reconnect, heartbeat, linger;
@@ -90,9 +108,10 @@ public final class SteamSession implements SteamConnection.Listener {
         }
     };
 
-    public SteamSession(int app, Store store) { this(app, store, REAL); }
+    public SteamSession(int app, Store store, Unlocked listener) { this(app, store, listener, REAL); }
 
-    SteamSession(int app, Store store, Opener opener) {
+    SteamSession(int app, Store store, Unlocked listener, Opener opener) {
+        this.listener = listener;
         this.app = app;
         this.store = store;
         this.opener = opener;
@@ -156,6 +175,32 @@ public final class SteamSession implements SteamConnection.Listener {
                 }
             }
         }, 0);
+    }
+
+    /** An achievement was earned in the game. Returns at once; it reaches Steam now, or when there is a connection. */
+    public void unlock(final String api) {
+        post(new Step() {
+            @Override
+            public void run() throws IOException {
+                store.queue(api);
+                sendQueued();
+            }
+        }, 0);
+    }
+
+    private void sendQueued() throws IOException {
+        if (wire == null || stats == null) return;
+        for (String api : store.queued()) {
+            try {
+                boolean changed = stats.set(api, true);
+                store.unqueue(api);
+                store.log("steam: " + api + (changed ? " unlocked" : " was unlocked already"));
+                if (changed && listener != null) listener.unlocked(stats.find(api));
+            } catch (Stats.Refused e) {  // kept for the next log on, unless it can never be
+                store.log("steam: " + e.getMessage());
+                if (e.forever) store.unqueue(api);
+            }
+        }
     }
 
     private void connect() throws IOException {
@@ -235,6 +280,7 @@ public final class SteamSession implements SteamConnection.Listener {
         loggedOn = true;
         retry = FIRST_RETRY_MS;
         wire.session(p.header.number(1, 0), p.header.integer(2, 0));
+        stats = new Stats(app, p.header.number(1, 0), wire);
         final int mine = generation;
         final long every = heartbeat(m);
         heartbeat = post(new Step() {
@@ -256,6 +302,7 @@ public final class SteamSession implements SteamConnection.Listener {
                 announce();
             }
         }, blocked ? BLOCKED_WAIT_MS : STATE_WAIT_MS);
+        sendQueued();
     }
 
     private void onPlayingState(Proto.Message m) throws IOException {
@@ -306,6 +353,7 @@ public final class SteamSession implements SteamConnection.Listener {
         loggedOn = announced = stateKnown = false;
         Wire w = wire;
         wire = null;
+        stats = null;
         if (w != null) w.close();
     }
 
