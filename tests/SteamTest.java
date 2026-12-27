@@ -119,9 +119,46 @@ public class SteamTest {
 
     // ---- achievements ----
 
+    /** Binary KeyValues: "key", value pairs; an Object[] is an object, an Integer an int32. */
+    static byte[] kv(Object... pairs) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        for (int k = 0; k < pairs.length; k += 2) {
+            Object v = pairs[k + 1];
+            b.write(v instanceof Object[] ? 0 : v instanceof Integer ? 2 : 1);
+            b.write((pairs[k] + "\0").getBytes("UTF-8"));
+            if (v instanceof Object[]) b.write(kv((Object[]) v));
+            else if (v instanceof Integer) b.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt((Integer) v).array());
+            else b.write((v + "\0").getBytes("UTF-8"));
+        }
+        b.write(8);
+        return b.toByteArray();
+    }
+
+    static Object[] o(Object... pairs) { return pairs; }
+
+    static Object[] entry(Object bit, String api, String name) {
+        return o("bit", bit, "name", api, "display", o("name", o("english", name, "french", name + " (fr)"), "desc", o("english", "Do it"), "hidden", "0"));
+    }
+
+    static byte[] schema() throws IOException {
+        Object[] locked = o("bit", 2, "name", "C", "permission", "1", "display", o("name", o("english", "Three"), "hidden", "1"));
+        byte[] inner = kv("1809700", o("gamename", "x", "stats", o(
+                "1", o("type", "4", "Bits", o("0", entry(0, "A", "One"), "31", entry("31", "B", "Two"), "2", locked)),
+                "2", o("type", "1", "name", "a_counter", "min", 0),
+                "7", o("type", "4", "bits", o("5", entry(5, "D", "Four"))))));
+        return Arrays.copyOf(inner, inner.length - 1);  // the root has no end of its own
+    }
+
     static void achievements() throws Exception {
         Proto.Message m = Proto.Message.parse(hex("1501000000" + "1200" + "120802000000" + "03000000" + "1504000000"));
         check(Arrays.equals(m.fixed32s(2), new int[] {1, 2, 3, 4}), "repeated fixed32, packed and not");
+        for (int cut = 1; cut < schema().length - 1; cut += 7) {
+            try {
+                Stats.keyValues(Arrays.copyOf(schema(), cut));
+                throw new AssertionError("a schema cut at " + cut + " was taken");
+            } catch (IOException expected) {
+            }
+        }
     }
 
     // ---- the session, with a pretend Steam ----
