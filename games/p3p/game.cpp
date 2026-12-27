@@ -15,6 +15,10 @@
 #include "platform.h"
 #include "trophies.h"
 
+#if defined(__ANDROID__)
+#include <jni.h>
+#endif
+
 namespace nx {
 
 constexpr uint64_t kP3pTitleId = 0x0100DCD01525A000ull;
@@ -527,5 +531,21 @@ void game::after_init() {
 }
 void game::renderer_start() { log("p3p: renderer_start"); }
 void game::first_frame() { log("p3p: first_frame"); }
+
+#if defined(__ANDROID__)
+// The trophies earned since the last call, a bit each. GameActivity asks twice a second while Steam is on; that is also
+// when the compendium is looked at (trophy_event_hook).
+extern "C" JNIEXPORT jlong JNICALL Java_io_github_p3pandroid_GameActivity_nativeTrophies(JNIEnv*, jclass) {
+    using namespace p3p_trophies;
+    if (!g_trophy_award_orig) return 0;
+    const uint8_t* state = trophy_state();
+    uint64_t bits[4] = {};
+    for (int i = 0; i < kPersonas; i++)
+        if (state[kCompendium + i * kCompendiumStride] & 1) bits[i / 64] |= 1ull << (i % 64);
+    for (int i = 0; i < 4; i++) g_registered[i].store(bits[i]);
+    g_registered_known.store(true);
+    return jlong(g_trophies.exchange(0));
+}
+#endif
 
 }  // namespace nx
