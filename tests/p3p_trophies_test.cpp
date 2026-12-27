@@ -23,5 +23,12 @@ int main() {
     b.links = 22, b.compendium = 100;
     CHECK(!fresh(17, b) && !fresh(19, b));
     CHECK(!fresh(24, Before()));  // unknown: as if it was met
+
+    uint8_t table[kPersonas * 14] = {};
+    for (int i = 200; i < kPersonas; i++) table[i * 14 + 1] = 3;  // not in the compendium
+    uint64_t bits[4] = {~0ull, 0, 0, ~0ull};
+    CHECK(compendium_percent(bits, table) == (64 + 8) * 100 / 200);
+    bits[1] = bits[2] = ~0ull;
+    CHECK(compendium_percent(bits, table) == 100);
     std::puts("trophy checks passed");
 }
