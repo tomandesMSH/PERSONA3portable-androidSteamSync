@@ -190,14 +190,15 @@ public final class SteamConnection implements Closeable {
     }
 
     private void deliver(Packet p) {
-        if (p.emsg == SERVICE_RESPONSE) {
-            synchronized (calls) {
-                Packet[] slot = calls.get(p.header.number(11, -1));
-                if (slot != null) slot[0] = p;
+        synchronized (calls) {
+            Packet[] slot = calls.get(p.header.number(11, -1));
+            if (slot != null) {
+                slot[0] = p;
                 calls.notifyAll();
+                return;
             }
-            return;
         }
+        if (p.emsg == SERVICE_RESPONSE) return;  // nobody waits for it any more
         listener.onMessage(this, p);
     }
 
