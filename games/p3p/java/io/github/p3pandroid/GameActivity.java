@@ -21,8 +21,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import io.github.p3pandroid.steam.Account;
+import io.github.p3pandroid.steam.Stats;
 import io.github.p3pandroid.steam.SteamSession;
 
 /**
@@ -69,9 +71,21 @@ public class GameActivity extends NativeActivity {
         liveConfig = Launcher.readConfig(new java.io.File(Launcher.dataDir(), "config.txt"));
         try {
             Account account = new Account(getApplicationContext());
-            if (account.enabled() && account.loggedIn()) steam = new SteamSession(STEAM_APP, account, null);
+            if (account.enabled() && account.loggedIn()) steam = new SteamSession(STEAM_APP, account, new SteamSession.Unlocked() {
+                @Override
+                public void unlocked(Stats.Achievement a) { showUnlocked(a.name(Lang.steam())); }
+            });
         } catch (Throwable ignored) {  // the game does not need Steam
         }
+    }
+
+    private void showUnlocked(final String name) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(getApplicationContext(), Lang.f("Logro desbloqueado: %s", "Achievement unlocked: %s", name), Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     // Shown on Steam while the game is in front (the Quick menu included: it is a dialog and does not pause it).
