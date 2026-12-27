@@ -34,6 +34,22 @@ final class Lang {
         return "en";
     }
 
+    /** The device's language as Steam calls it. */
+    static String steam() {
+        switch (DEVICE) {
+            case "es": return "spanish";
+            case "fr": return "french";
+            case "de": return "german";
+            case "it": return "italian";
+            case "pt": return "brazilian";
+            case "ja": return "japanese";
+            case "ko": return "koreana";
+            case "zh-Hans": return "schinese";
+            case "zh-Hant": return "tchinese";
+            default: return "english";
+        }
+    }
+
     static String t(String spanish, String english) {
         if (DEVICE.equals("es")) return spanish;
         if (DEVICE.equals("en")) return english;
