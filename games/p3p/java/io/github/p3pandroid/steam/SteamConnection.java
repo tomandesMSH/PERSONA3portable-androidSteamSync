@@ -11,7 +11,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
@@ -59,6 +61,9 @@ public final class SteamConnection implements Closeable {
 
     private final WebSocket socket;
     private final Listener listener;
+    private final Map<Long, Packet[]> calls = new HashMap<>();
+    private long nextJob = 1;
+    private boolean closed;
     private volatile long steamId;
     private volatile int sessionId;
 
@@ -134,6 +139,37 @@ public final class SteamConnection implements Closeable {
         socket.send(pack(emsg, header().toByteArray(), body.toByteArray()));
     }
 
+    /** Calls a service method ("Authentication.X#1") and waits for its answer; its EResult is in result(). */
+    Packet call(String method, Proto.Writer body) throws IOException {
+        Packet[] slot = new Packet[1];
+        long job;
+        synchronized (calls) {
+            job = nextJob++;
+            calls.put(job, slot);
+        }
+        try {
+            byte[] header = header().fixed64(10, job).string(12, method).toByteArray();
+            socket.send(pack(steamId == 0 ? SERVICE_CALL_NON_AUTHED : SERVICE_CALL, header, body.toByteArray()));
+            long end = System.nanoTime() + CALL_MS * 1000000L;
+            synchronized (calls) {
+                while (slot[0] == null) {
+                    long left = (end - System.nanoTime()) / 1000000L;
+                    if (closed) throw new IOException("the connection to Steam was closed");
+                    if (left <= 0) throw new IOException("Steam did not answer");
+                    calls.wait(left);
+                }
+            }
+            return slot[0];
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted");
+        } finally {
+            synchronized (calls) {
+                calls.remove(job);
+            }
+        }
+    }
+
     private void read() {
         try {
             for (byte[] m; (m = socket.receive()) != null; )
@@ -146,6 +182,14 @@ public final class SteamConnection implements Closeable {
     }
 
     private void deliver(Packet p) {
+        if (p.emsg == SERVICE_RESPONSE) {
+            synchronized (calls) {
+                Packet[] slot = calls.get(p.header.number(11, -1));
+                if (slot != null) slot[0] = p;
+                calls.notifyAll();
+            }
+            return;
+        }
         listener.onMessage(this, p);
     }
 
@@ -189,6 +233,10 @@ public final class SteamConnection implements Closeable {
 
     @Override
     public void close() {
+        synchronized (calls) {
+            closed = true;
+            calls.notifyAll();
+        }
         socket.close();
     }
 }
