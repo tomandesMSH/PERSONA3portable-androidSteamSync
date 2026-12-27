@@ -16,6 +16,11 @@ import java.util.Map;
  * name and its texts come from the game's schema, never from here.
  */
 public final class Stats {
+    /** Sends a request on a logged on connection and waits for its answer. */
+    interface Link {
+        SteamConnection.Packet request(int emsg, Proto.Writer body) throws IOException;
+    }
+
     public static final class Achievement {
         /** The game's own name for it (ACHIEVEMENT_000). */
         public final String api;
@@ -54,6 +59,63 @@ public final class Stats {
             String s = text(texts, language);
             return s.isEmpty() ? text(texts, "english") : s;
         }
+    }
+
+    /** Steam did not take a change; `result` is its EResult. */
+    public static final class Refused extends IOException {
+        public final int result;
+        /** Asking again would not help. */
+        public final boolean forever;
+
+        Refused(String why, int result, boolean forever) {
+            super(why + ", result " + result);
+            this.result = result;
+            this.forever = forever;
+        }
+    }
+
+    static final int GET = 818;
+
+    private final int app;
+    private final long steamId;
+    private final Link link;
+    private int crc;
+    private Map<Integer, Integer> values = new HashMap<>();
+    private List<Achievement> achievements = new ArrayList<>();
+
+    Stats(int app, long steamId, Link link) {
+        this.app = app;
+        this.steamId = steamId;
+        this.link = link;
+    }
+
+    /** As of the last load(). */
+    List<Achievement> achievements() { return achievements; }
+
+    Achievement find(String api) {
+        for (Achievement a : achievements)
+            if (a.api.equals(api)) return a;
+        return null;
+    }
+
+    void load() throws IOException {
+        Proto.Message m = link.request(GET, new Proto.Writer().fixed64(1, app).varint(3, -1).fixed64(4, steamId)).body();
+        int result = m.integer(2, SteamConnection.FAIL);
+        if (result != SteamConnection.OK) throw new Refused("the achievements were refused", result, false);
+        Map<Integer, Integer> now = new HashMap<>();
+        for (Proto.Message s : m.messages(5)) now.put(s.integer(1, -1), s.integer(2, 0));
+        Map<Integer, int[]> times = new HashMap<>();
+        for (Proto.Message b : m.messages(6)) times.put(b.integer(1, -1), b.fixed32s(2));
+        // An unlock Steam dates but has no value for: the bit is on.
+        for (Map.Entry<Integer, int[]> e : times.entrySet()) {
+            if (now.containsKey(e.getKey())) continue;
+            int value = 0;
+            for (int k = 0; k < e.getValue().length && k < 32; k++) if (e.getValue()[k] != 0) value |= 1 << k;
+            now.put(e.getKey(), value);
+        }
+        achievements = parse(m.bytes(4), now, times);
+        values = now;
+        crc = m.integer(3, 0);
     }
 
     // ---- the schema: Valve's binary KeyValues ----
