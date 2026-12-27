@@ -22,6 +22,9 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import io.github.p3pandroid.steam.Account;
+import io.github.p3pandroid.steam.SteamSession;
+
 /**
  * The game (libp3p.so), in its own process (":game", AndroidManifest.xml). Two jobs:
  *  - The runtime ends its process when this activity is destroyed (platform_android.cpp: _exit(0)). In the launcher's
@@ -38,8 +41,11 @@ import android.widget.TextView;
 public class GameActivity extends NativeActivity {
     static final String EXTRA_URI = "game_uri", EXTRA_NAME = "game_name";
 
+    static final int STEAM_APP = 1809700;  // Persona 3 Portable on Steam
+
     private Dialog quickMenu;
     private java.util.Map<String, String> liveConfig;
+    private SteamSession steam;  // null: turned off, or not logged in
 
     @Override
     protected void onCreate(Bundle state) {
@@ -61,6 +67,24 @@ public class GameActivity extends NativeActivity {
         }
         super.onCreate(state);
         liveConfig = Launcher.readConfig(new java.io.File(Launcher.dataDir(), "config.txt"));
+        try {
+            Account account = new Account(getApplicationContext());
+            if (account.enabled() && account.loggedIn()) steam = new SteamSession(STEAM_APP, account);
+        } catch (Throwable ignored) {  // the game does not need Steam
+        }
+    }
+
+    // Shown on Steam while the game is in front (the Quick menu included: it is a dialog and does not pause it).
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (steam != null) steam.foreground(true);
+    }
+
+    @Override
+    protected void onPause() {
+        if (steam != null) steam.foreground(false);
+        super.onPause();
     }
 
     private int dp(float value) { return Ui.dp(this, value); }
