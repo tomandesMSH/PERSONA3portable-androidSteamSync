@@ -144,15 +144,18 @@ public class AchievementsActivity extends Activity {
     private void fill(List<Stats.Achievement> all) {
         list.removeAllViews();
         buttons.clear();
-        int unlocked = 0;
+        int unlocked = 0, restricted = 0;
         for (Stats.Achievement a : all) {
             if (a.unlocked) unlocked++;
+            if (a.restricted) restricted++;
             add(a);
         }
         account.countAchievements(unlocked, all.size());
-        account.log("steam: " + unlocked + " of " + all.size() + " achievements");
+        account.log("steam: " + unlocked + " of " + all.size() + " achievements, " + restricted + " restricted to the game's servers");
         String text = all.isEmpty() ? t("Steam no dio ningún logro para este juego.", "Steam gave no achievements for this game.")
                 : Lang.f("%d de %d desbloqueados", "%d of %d unlocked", unlocked, all.size());
+        if (restricted > 0) text += "\n" + t("Steam reserva algunos logros a los servidores del juego: no se pueden cambiar desde aquí.",
+                "Steam reserves some achievements for the game's servers: they cannot be changed here.");
         status.setText(text);
     }
 
