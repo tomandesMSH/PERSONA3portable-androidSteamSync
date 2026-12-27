@@ -64,7 +64,7 @@ public final class SteamSession implements SteamConnection.Listener {
     private boolean foreground, loggedOn, blocked, stateKnown, announced, gaveUp;
     private Wire wire;
     private int generation;  // of the connection: late events of an older one are ignored
-    private long retry = FIRST_RETRY_MS;
+    private long retry = FIRST_RETRY_MS, notBefore;  // System.nanoTime() / 1000000
     private ScheduledFuture<?> reconnect, heartbeat, linger;
 
     public SteamSession(int app, Store store) {
@@ -157,6 +157,11 @@ public final class SteamSession implements SteamConnection.Listener {
 
     private void connect() throws IOException {
         if (!foreground || wire != null || gaveUp) return;
+        long wait = notBefore - System.nanoTime() / 1000000L;
+        if (notBefore != 0 && wait > 0) {  // leaving the game and coming back does not skip the wait
+            reconnectIn(wait);
+            return;
+        }
         String token = store.token();
         if (token == null) return;
         wire = opener.open(this);
@@ -299,6 +304,7 @@ public final class SteamSession implements SteamConnection.Listener {
     // The connection is gone: try again while the game is in front, waiting longer each time.
     private void drop() {
         close();
+        notBefore = System.nanoTime() / 1000000L + retry;
         if (foreground && !gaveUp) reconnectIn(retry);
         retry = Math.max(retry, Math.min(MAX_RETRY_MS, retry * 2));
     }

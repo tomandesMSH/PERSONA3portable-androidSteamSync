@@ -220,11 +220,36 @@ public class SteamTest {
         steam.waits("open", "5514", "close");
     }
 
+    // No network at first, a silent Steam, then a lost connection: about 16 s of real waiting.
+    static void recovery() throws Exception {
+        Steam steam = new Steam();
+        steam.offline = true;
+        SteamSession s = new SteamSession(1809700, steam, steam);
+        s.foreground(true);
+        Thread.sleep(500);
+        check(steam.did.isEmpty(), "offline");
+        steam.offline = false;
+        Thread.sleep(SteamSession.FIRST_RETRY_MS);
+        steam.waits("open", "5514");
+        steam.says(751, result(1));
+        Thread.sleep(SteamSession.STATE_WAIT_MS);
+        steam.waits("open", "5514", "716", "play 1809700");
+        steam.listener.onClosed(null);
+        steam.waits("open", "5514", "716", "play 1809700", "close");
+        Thread.sleep(SteamSession.FIRST_RETRY_MS);
+        steam.waits("open", "5514", "716", "play 1809700", "close", "open", "5514");
+    }
+
     public static void main(String[] args) throws Exception {
-        proto();
-        webSocket();
-        packets();
-        session();
+        // "recovery" waits for real time: on its own, so that it can run next to the others.
+        if (args.length > 0 && args[0].equals("recovery")) {
+            recovery();
+        } else {
+            proto();
+            webSocket();
+            packets();
+            session();
+        }
         System.out.println("steam checks passed");
     }
 }
