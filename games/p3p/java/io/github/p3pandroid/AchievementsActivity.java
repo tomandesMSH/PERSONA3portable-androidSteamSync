@@ -143,8 +143,18 @@ public class AchievementsActivity extends Activity {
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.addView(Ui.label(this, (a.unlocked ? "✓  " : "") + a.name(Lang.steam())));
-        TextView about = Ui.hint(this, a.hidden && !a.unlocked ? "" : a.description(Lang.steam()));
+        final String description = a.description(Lang.steam());
+        final boolean covered = a.hidden && !a.unlocked;
+        final TextView about = Ui.hint(this, covered ? t("Oculto: toca para ver la descripción (puede revelar la historia).",
+                "Hidden: tap to see the description (it may give away the story).") : description);
         about.setPadding(0, Ui.dp(this, 3), 0, 0);
+        if (covered) about.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                about.setText(description.isEmpty() ? t("Steam no da la descripción de este logro.", "Steam does not give this achievement's description.") : description);
+                about.setClickable(false);
+            }
+        });
         texts.addView(about);
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         card.addView(row);
