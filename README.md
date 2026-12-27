@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/voidsx-dev/p3p-android/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/voidsx-dev/p3p-android?label=release"></a>
+  <a href="https://github.com/tomandesMSH/PERSONA3portable-androidSteamSync/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/tomandesMSH/PERSONA3portable-androidSteamSync?include_prereleases&amp;label=release"></a>
   <img alt="Android 10+" src="https://img.shields.io/badge/Android-10%2B-3DDC84">
   <img alt="ARM64" src="https://img.shields.io/badge/arch-ARM64-blue">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/voidsx-dev/p3p-android/releases"><strong>DOWNLOAD</strong></a> ·
+  <a href="https://github.com/tomandesMSH/PERSONA3portable-androidSteamSync/releases"><strong>DOWNLOAD</strong></a> ·
   <a href="CHANGELOG.md"><strong>CHANGELOG</strong></a> ·
   <a href="https://discord.gg/yF6FtNK6rM"><strong>DISCORD</strong></a>
 </p>
@@ -35,7 +35,7 @@ It is built upon the Android architecture of the original P5R Android project an
 
 ## Download
 
-Get the latest APK from the [GitHub Releases](https://github.com/voidsx-dev/p3p-android/releases) page. See the [changelog](CHANGELOG.md) for what changed in each version.
+Get the latest APK from the [GitHub Releases](https://github.com/tomandesMSH/PERSONA3portable-androidSteamSync/releases) page. See the [changelog](CHANGELOG.md) for what changed in each version.
 
 ---
 
@@ -72,7 +72,7 @@ Get the latest APK from the [GitHub Releases](https://github.com/voidsx-dev/p3p-
 
 ## Installation
 
-1. Download the latest APK from [GitHub Releases](https://github.com/voidsx-dev/p3p-android/releases).
+1. Download the latest APK from [GitHub Releases](https://github.com/tomandesMSH/PERSONA3portable-androidSteamSync/releases).
 2. Install the APK on your Android device.
 3. Open the app and grant the requested file access permission.
 4. Select your game file and your `prod.keys`.
