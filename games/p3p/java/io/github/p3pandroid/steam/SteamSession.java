@@ -38,7 +38,7 @@ public final class SteamSession implements SteamConnection.Listener {
     }
 
     /** What the session does with a connection. */
-    interface Wire {
+    interface Wire extends Stats.Link {
         void send(int emsg, Proto.Writer body) throws IOException;
 
         void session(long steamId, int sessionId);
@@ -74,6 +74,9 @@ public final class SteamSession implements SteamConnection.Listener {
             return new Wire() {
                 @Override
                 public void send(int emsg, Proto.Writer body) throws IOException { c.send(emsg, body); }
+
+                @Override
+                public SteamConnection.Packet request(int emsg, Proto.Writer body) throws IOException { return c.request(emsg, body); }
 
                 @Override
                 public void session(long steamId, int sessionId) { c.session(steamId, sessionId); }

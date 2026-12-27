@@ -267,6 +267,7 @@ public class SteamTest {
         final List<String> did = new CopyOnWriteArrayList<>();
         volatile SteamConnection.Listener listener;
         volatile boolean offline, rejected;
+        final Server server = new Server();
 
         @Override
         public SteamSession.Wire open(SteamConnection.Listener l) throws IOException {
@@ -283,6 +284,9 @@ public class SteamTest {
                     List<Proto.Message> games = Proto.Message.parse(body.toByteArray()).messages(1);
                     did.add("play " + (games.isEmpty() ? 0 : games.get(0).number(2, 0)));
                 }
+
+                @Override
+                public SteamConnection.Packet request(int emsg, Proto.Writer body) throws IOException { return server.request(emsg, body); }
 
                 @Override
                 public void session(long steamId, int sessionId) {}
