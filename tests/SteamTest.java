@@ -5,8 +5,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.zip.GZIPOutputStream;
 
@@ -149,6 +152,69 @@ public class SteamTest {
         return Arrays.copyOf(inner, inner.length - 1);  // the root has no end of its own
     }
 
+    /** Steam's side of the stats, as far as the client sees it. */
+    static final class Server {
+        final Map<Integer, Integer> values = new HashMap<>();
+        final List<String> stored = new CopyOnWriteArrayList<>();
+        int crc = 100, refuse = 1, outOfDate, late;
+        Runnable meanwhile;  // another device, between a read and a write
+        private Map<Integer, Integer> shown;
+
+        synchronized SteamConnection.Packet request(int emsg, Proto.Writer body) throws IOException {
+            Proto.Message m = Proto.Message.parse(body.toByteArray());
+            check(m.number(1, 0) == 1809700, "the game's id");
+            Proto.Writer w = new Proto.Writer().fixed64(1, 1809700);
+            if (emsg == Stats.GET) {
+                Map<Integer, Integer> now = shown != null && late-- > 0 ? shown : values;
+                w.varint(2, 1).uint32(3, crc).bytes(4, schema());
+                for (Map.Entry<Integer, Integer> e : now.entrySet()) {
+                    w.message(5, new Proto.Writer().uint32(1, e.getKey()).uint32(2, e.getValue()));
+                    Proto.Writer times = new Proto.Writer().uint32(1, e.getKey());
+                    for (int k = 0; k < 32; k++) times.fixed32(2, (e.getValue() >>> k & 1) != 0 ? 1700000000 + k : 0);
+                    w.message(6, times);
+                }
+            } else {
+                check(emsg == Stats.STORE && !m.has(5), "never explicit_reset");
+                if (meanwhile != null) {
+                    meanwhile.run();
+                    meanwhile = null;
+                    crc++;
+                }
+                if (m.integer(4, 0) != crc) {
+                    outOfDate++;
+                    return new SteamConnection.Packet(821, Proto.Message.parse(new byte[0]), w.varint(2, 1).bool(5, true).toByteArray());
+                }
+                w.varint(2, refuse);
+                if (refuse == 1) {
+                    shown = new HashMap<>(values);
+                    for (Proto.Message s : m.messages(6)) {
+                        stored.add(s.integer(1, -1) + "=" + Integer.toHexString(s.integer(2, 0)));
+                        values.put(s.integer(1, -1), s.integer(2, 0));
+                    }
+                    crc++;
+                }
+            }
+            return new SteamConnection.Packet(emsg + 1, Proto.Message.parse(new byte[0]), w.toByteArray());
+        }
+    }
+
+    static Stats stats(final Server server) {
+        return new Stats(1809700, 42, new Stats.Link() {
+            @Override
+            public SteamConnection.Packet request(int emsg, Proto.Writer body) throws IOException { return server.request(emsg, body); }
+        });
+    }
+
+    static int refused(Stats s, String api, boolean unlock, boolean forever) throws IOException {
+        try {
+            s.set(api, unlock);
+        } catch (Stats.Refused e) {
+            check(e.forever == forever, api + " forever");
+            return e.result;
+        }
+        throw new AssertionError(api + " was not refused");
+    }
+
     static void achievements() throws Exception {
         Proto.Message m = Proto.Message.parse(hex("1501000000" + "1200" + "120802000000" + "03000000" + "1504000000"));
         check(Arrays.equals(m.fixed32s(2), new int[] {1, 2, 3, 4}), "repeated fixed32, packed and not");
@@ -163,6 +229,36 @@ public class SteamTest {
         check(Stats.with(0x80000001, 5, true) == 0x80000021 && Stats.with(0x80000021, 5, false) == 0x80000001
                 && Stats.with(0, 31, true) == 0x80000000 && Stats.with(-1, 31, false) == 0x7FFFFFFF && Stats.with(4, 2, true) == 4, "with");
 
+        Server server = new Server();
+        server.values.put(1, 0x40000001);  // A, and a bit the schema does not know
+        server.values.put(2, 77);
+        Stats s = stats(server);
+        s.load();
+        check(s.achievements().size() == 4, "the schema's achievements");
+        Stats.Achievement a = s.find("A"), c = s.find("C");
+        check(a.unlocked && a.time == 1700000000L && a.name("french").equals("One (fr)") && a.name("german").equals("One")
+                && a.description("french").equals("Do it") && !a.restricted && !a.hidden, "A");
+        check(c.hidden && c.restricted && !c.unlocked && c.bit == 2 && s.find("B").bit == 31 && s.find("D").stat == 7, "B, C, D");
+        check(!s.set("A", true) && server.stored.isEmpty(), "unlocked already: nothing is sent");
+        check(s.set("B", true) && server.values.get(1) == 0xC0000001 && s.find("B").unlocked, "the bits that were there stay");
+        check(s.set("D", true) && server.values.get(7) == 0x20, "a stat without a value yet");
+        check(s.set("A", false) && server.values.get(1) == 0xC0000000 && !s.find("A").unlocked && s.find("B").unlocked, "only A goes");
+        check(server.values.get(2) == 77 && server.stored.equals(Arrays.asList("1=c0000001", "7=20", "1=c0000000")), "nothing else is written");
+        check(refused(s, "C", true, true) == 15 && refused(s, "NOPE", true, true) == 2 && server.stored.size() == 3, "restricted and unknown");
+
+        // Another device unlocks something between the read and the write: neither is lost.
+        final Server busy = new Server();
+        busy.meanwhile = new Runnable() {
+            @Override
+            public void run() { busy.values.put(1, 0x80000000); }
+        };
+        check(stats(busy).set("A", true) && busy.outOfDate == 1 && busy.values.get(1) == 0x80000001, "out of date");
+        busy.refuse = 8;
+        check(refused(stats(busy), "D", true, false) == 8, "refused");
+        Server slow = new Server();
+        slow.late = 1;
+        slow.values.put(1, 0);
+        check(stats(slow).set("A", true) && slow.stored.size() == 1, "shown late: waited for, not sent again");
     }
 
     // ---- the session, with a pretend Steam ----
