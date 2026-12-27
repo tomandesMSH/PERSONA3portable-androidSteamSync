@@ -261,6 +261,53 @@ public class SteamTest {
         check(stats(slow).set("A", true) && slow.stored.size() == 1, "shown late: waited for, not sent again");
     }
 
+    /** The launcher's own connection: it answers the log on at once. */
+    static void manager() throws Exception {
+        final int[] answer = {1}, opened = {0};
+        final Steam steam = new Steam();
+        SteamSession.Opener opener = new SteamSession.Opener() {
+            @Override
+            public SteamSession.Wire open(final SteamConnection.Listener l) throws IOException {
+                opened[0]++;
+                final SteamSession.Wire w = steam.open(l);
+                return new SteamSession.Wire() {
+                    @Override
+                    public void send(int emsg, Proto.Writer body) throws IOException {
+                        if (emsg == SteamConnection.LOG_ON) {
+                            check(Proto.Message.parse(body.toByteArray()).integer(2, 0) != steam.loginId(), "not the game's log on id");
+                            l.onMessage(null, new SteamConnection.Packet(751, Proto.Message.parse(new byte[0]), result(answer[0]).toByteArray()));
+                        }
+                        w.send(emsg, body);
+                    }
+
+                    @Override
+                    public SteamConnection.Packet request(int emsg, Proto.Writer body) throws IOException {
+                        if (steam.offline) throw new IOException("gone");
+                        return w.request(emsg, body);
+                    }
+
+                    @Override public void session(long steamId, int sessionId) {}
+                    @Override public void close() { w.close(); steam.offline = false; }
+                    @Override public boolean is(SteamConnection c) { return true; }
+                };
+            }
+        };
+        SteamStats m = new SteamStats(1809700, steam, opener);
+        check(m.load().size() == 4 && m.set("A", true).get(0).unlocked && !m.set("A", false).get(0).unlocked, "load, unlock, remove");
+        check(opened[0] == 1 && !steam.did.contains("play 1809700"), "one connection, nothing shown as played");
+        steam.offline = true;  // it died unnoticed
+        check(m.load().size() == 4 && opened[0] == 2, "opened again");
+        m.close();
+        check(steam.did.get(steam.did.size() - 2).equals("706"), "logged off");
+        answer[0] = 15;
+        try {
+            m.load();
+            throw new AssertionError("a refused log on was taken");
+        } catch (SteamLogin.Refused e) {
+            check(e.result == 15 && steam.rejected, "the token is marked as refused");
+        }
+    }
+
     // ---- the session, with a pretend Steam ----
 
     static final class Steam implements SteamSession.Opener, SteamSession.Store {
@@ -397,6 +444,7 @@ public class SteamTest {
             webSocket();
             packets();
             achievements();
+            manager();
             session();
         }
         System.out.println("steam checks passed");
