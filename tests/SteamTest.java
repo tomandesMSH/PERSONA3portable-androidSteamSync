@@ -2,7 +2,11 @@ package io.github.p3pandroid.steam;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.io.StringReader;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -292,6 +296,26 @@ public class SteamTest {
         check(steam.did.equals(Arrays.asList("open", "5514")), "the connection stayed");
     }
 
+    static void rules() throws Exception {
+        try (Reader in = new InputStreamReader(new FileInputStream("games/p3p/achievements.txt"), "UTF-8")) {
+            Rules r = Rules.read(in);
+            for (int k = 1; k <= 35; k++) check(r.trophy(k).api.equals(String.format("ACHIEVEMENT_%03d", k)), "the rule of trophy " + k);
+            check(r.trophy(0) == null && r.trophy(36) == null && r.trophy(15).title.equals("Flawless"), "rules");
+        }
+        Rules r = Rules.read(new StringReader("# x\n\nX = all | verified | All: y\nY = trophy 3 | unverified | a | b\n"));
+        check(r.completion().equals("X") && !r.trophy(3).verified && r.trophy(3).api.equals("Y"), "states");
+        check(Rules.read(new StringReader("X = all | unverified | All")).completion() == null, "an unverified completion");
+        for (String bad : new String[] {"X", "X = trophy 1", "X = trophy 1 | yes | a", "X = 1 | verified | a", "= all | verified | a",
+                "X = trophy 1 | verified | a\nY = trophy 1 | verified | b"}) {
+            try {
+                Rules.read(new StringReader(bad));
+            } catch (IOException expected) {
+                continue;
+            }
+            throw new AssertionError("a bad rule was taken: " + bad);
+        }
+    }
+
     /** The launcher's own connection: it answers the log on at once. */
     static void manager() throws Exception {
         final int[] answer = {1}, opened = {0};
@@ -480,6 +504,7 @@ public class SteamTest {
             packets();
             achievements();
             queue();
+            rules();
             manager();
             session();
         }

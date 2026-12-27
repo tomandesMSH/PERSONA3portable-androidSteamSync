@@ -42,7 +42,7 @@ jobs:
           s=games/p3p/java/io/github/p3pandroid/steam
           mkdir -p "$RUNNER_TEMP/steam"
           javac -encoding UTF-8 --release 8 -Xlint:-options -d "$RUNNER_TEMP/steam" \
-            $s/{Proto,WebSocket,SteamConnection,SteamLogin,SteamSession,Stats,SteamStats}.java tests/SteamTest.java
+            $s/{Proto,WebSocket,SteamConnection,SteamLogin,SteamSession,Stats,SteamStats,Rules}.java tests/SteamTest.java
           java -cp "$RUNNER_TEMP/steam" io.github.p3pandroid.steam.SteamTest & a=$!
           java -cp "$RUNNER_TEMP/steam" io.github.p3pandroid.steam.SteamTest recovery & b=$!
           wait $a
