@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <!-- Steam (steam/SteamSession.java), only when the player turns it on. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Vulkan 1.1: the mid-range GPUs the port targets (Adreno 610, PowerVR BXM) have nothing newer. -->
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
@@ -62,6 +64,14 @@
             android:exported="false"
             android:theme="@style/Fullscreen"
             android:screenOrientation="sensorLandscape" />
+        <!-- Steam log in: name, password and Steam Guard. -->
+        <activity
+            android:name="io.github.p3pandroid.SteamLoginActivity"
+            android:exported="false"
+            android:theme="@style/Fullscreen"
+            android:screenOrientation="sensorLandscape"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
         <!-- Prepares the game once: checks the player's NSP and keys and translates its shaders (libp3pimport.so with
              libspirvharness.so, the shader translator). Its own process, so the translator's runtime never shares
              the game's. -->
