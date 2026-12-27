@@ -141,6 +141,13 @@ public final class SteamConnection implements Closeable {
 
     /** Calls a service method ("Authentication.X#1") and waits for its answer; its EResult is in result(). */
     Packet call(String method, Proto.Writer body) throws IOException {
+        return ask(steamId == 0 ? SERVICE_CALL_NON_AUTHED : SERVICE_CALL, method, body);
+    }
+
+    /** Sends a message that Steam answers with another one, and waits for that. */
+    Packet request(int emsg, Proto.Writer body) throws IOException { return ask(emsg, null, body); }
+
+    private Packet ask(int emsg, String method, Proto.Writer body) throws IOException {
         Packet[] slot = new Packet[1];
         long job;
         synchronized (calls) {
@@ -148,8 +155,9 @@ public final class SteamConnection implements Closeable {
             calls.put(job, slot);
         }
         try {
-            byte[] header = header().fixed64(10, job).string(12, method).toByteArray();
-            socket.send(pack(steamId == 0 ? SERVICE_CALL_NON_AUTHED : SERVICE_CALL, header, body.toByteArray()));
+            Proto.Writer header = header().fixed64(10, job);
+            if (method != null) header.string(12, method);
+            socket.send(pack(emsg, header.toByteArray(), body.toByteArray()));
             long end = System.nanoTime() + CALL_MS * 1000000L;
             synchronized (calls) {
                 while (slot[0] == null) {
