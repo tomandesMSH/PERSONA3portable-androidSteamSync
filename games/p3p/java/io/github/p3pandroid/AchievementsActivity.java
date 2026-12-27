@@ -10,6 +10,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.IOException;
+import java.text.DateFormat;
+import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -156,6 +158,11 @@ public class AchievementsActivity extends Activity {
             }
         });
         texts.addView(about);
+        if (a.unlocked && a.time > 0) {
+            TextView when = Ui.hint(this, DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(a.time * 1000)));
+            when.setPadding(0, Ui.dp(this, 3), 0, 0);
+            texts.addView(when);
+        }
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         card.addView(row);
     }
