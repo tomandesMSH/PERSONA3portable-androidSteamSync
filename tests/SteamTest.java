@@ -159,6 +159,10 @@ public class SteamTest {
             } catch (IOException expected) {
             }
         }
+        // One bit moves, the others stay: the top one (the sign) too.
+        check(Stats.with(0x80000001, 5, true) == 0x80000021 && Stats.with(0x80000021, 5, false) == 0x80000001
+                && Stats.with(0, 31, true) == 0x80000000 && Stats.with(-1, 31, false) == 0x7FFFFFFF && Stats.with(4, 2, true) == 4, "with");
+
     }
 
     // ---- the session, with a pretend Steam ----
