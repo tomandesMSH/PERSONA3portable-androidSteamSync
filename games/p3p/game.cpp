@@ -420,6 +420,8 @@ void install_mod_cpk() {
 
 uint64_t g_trophy_event_orig = 0, g_trophy_award_orig = 0;
 std::atomic<uint64_t> g_trophies{0};       // earned and not collected yet, a bit each
+std::atomic<uint64_t> g_registered[4];     // the compendium at the last look
+std::atomic<bool> g_registered_known{false};
 thread_local p3p_trophies::Before t_before;
 
 const uint8_t* trophy_state() { return *reinterpret_cast<const uint8_t* const*>(g_main_base + p3p_trophies::kSavePointer); }
@@ -428,6 +430,14 @@ void trophy_event_hook(CPU& c) {
     using namespace p3p_trophies;
     Before b = counters(reinterpret_cast<const uint32_t*>(trophy_state() + kCounters));
     b.stats_maxed = c.x[30] == g_main_base + kStatsAlreadyMaxed;
+    // Reported right after the Persona was registered: what there was before comes from the last look (at most half a
+    // second old). The game has just used the table itself.
+    if (uint32_t(c.x[0]) == 23 && g_registered_known.load()) {
+        uint64_t bits[4];
+        for (int i = 0; i < 4; i++) bits[i] = g_registered[i].load();
+        const uint8_t* const* table = *reinterpret_cast<const uint8_t* const* const*>(g_main_base + kPersonaTable);
+        if (*table) b.compendium = compendium_percent(bits, *table);
+    }
     t_before = b;
     call(c, g_trophy_event_orig);
 }
