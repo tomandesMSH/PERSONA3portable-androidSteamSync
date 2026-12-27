@@ -13,7 +13,8 @@ import java.util.Map;
 
 /**
  * The achievements of a game and the player's state, as Steam has them. An achievement is a bit of a stat; which one, its
- * name and its texts come from the game's schema, never from here.
+ * name and its texts come from the game's schema, never from here. A change always starts from the value Steam has at that
+ * moment, moves one bit of it, and counts only once Steam shows it back.
  */
 public final class Stats {
     /** Sends a request on a logged on connection and waits for its answer. */
@@ -74,7 +75,8 @@ public final class Stats {
         }
     }
 
-    static final int GET = 818;
+    static final int GET = 818, STORE = 5466;
+    private static final int ACCESS_DENIED = 15, TRIES = 4;
 
     private final int app;
     private final long steamId;
@@ -118,8 +120,46 @@ public final class Stats {
         crc = m.integer(3, 0);
     }
 
+    /**
+     * Unlocks or removes one achievement. True when this changed it, false when it was so already.
+     * Never sends explicit_reset, nor any stat but the one the achievement is a bit of.
+     */
+    boolean set(String api, boolean unlock) throws IOException {
+        boolean sent = false;
+        for (int k = 0; k < TRIES; k++) {
+            load();
+            Achievement a = find(api);
+            if (a == null) throw new Refused(api + " is not in the schema", SteamConnection.FAIL, true);
+            if (a.unlocked == unlock) return sent;
+            if (sent) {  // taken, but not shown yet
+                pause();
+                continue;
+            }
+            if (a.restricted) throw new Refused(api + " can only be changed by the game's servers", ACCESS_DENIED, true);
+            Integer value = values.get(a.stat);
+            Proto.Message m = link.request(STORE, new Proto.Writer().fixed64(1, app).fixed64(2, steamId).fixed64(3, steamId)
+                    .uint32(4, crc).message(6, new Proto.Writer().uint32(1, a.stat)
+                            .uint32(2, with(value == null ? 0 : value, a.bit, unlock)))).body();
+            if (m.bool(5)) continue;  // changed on another device meanwhile: from the new value again
+            int result = m.integer(2, SteamConnection.FAIL);
+            if (result != SteamConnection.OK) throw new Refused(api + " was refused", result, false);
+            if (!m.messages(4).isEmpty()) throw new Refused(api + " did not pass Steam's validation", result, false);
+            sent = true;
+        }
+        throw new Refused(api + " was not confirmed", SteamConnection.FAIL, false);
+    }
+
     /** `value` with one bit moved and the others as they were. */
     static int with(int value, int bit, boolean on) { return on ? value | 1 << bit : value & ~(1 << bit); }
+
+    private static void pause() throws IOException {
+        try {
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted");
+        }
+    }
 
     // ---- the schema: Valve's binary KeyValues ----
 
