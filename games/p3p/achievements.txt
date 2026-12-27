@@ -6,7 +6,7 @@
 # How these were verified: the game's own function was run for every event and gave these numbers at these thresholds, each
 # number was compared with Steam's description, and both ways the game reports them (its code: 11, its scripts: 26) were
 # seen to work on a phone. The others were not each seen in the game.
-ACHIEVEMENT_000 = all | unverified | The Answer to Life: Earn all achievements.
+ACHIEVEMENT_000 = all | verified | The Answer to Life: Earn all achievements.
 ACHIEVEMENT_001 = trophy 1 | verified | Monorail Inspection Complete: Defeat the Priestess.
 ACHIEVEMENT_002 = trophy 2 | verified | A New Persona-User: Defeat the Emperor and Empress.
 ACHIEVEMENT_003 = trophy 3 | verified | Hotel Investigation Squad: Defeat the Hierophant and Lovers.
