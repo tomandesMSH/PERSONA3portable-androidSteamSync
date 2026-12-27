@@ -10,6 +10,9 @@ import java.util.concurrent.TimeUnit;
  * The player's Steam session while the game runs: logs on with the refresh token, shows the game while it is in the
  * foreground, takes it away when it leaves, and comes back after the network was lost. Everything happens on a thread of
  * its own and no error leaves it: the game never waits for Steam nor notices that it failed.
+ *
+ * Playing on another device: Steam says so (PlayingSessionState, "blocked") after the log on and whenever it changes.
+ * While blocked the game is not announced; Steam's message that would stop the other session is not used anywhere.
  */
 public final class SteamSession implements SteamConnection.Listener {
     /** The account as it is stored (Account.java); called on the session's thread. */
@@ -46,19 +49,19 @@ public final class SteamSession implements SteamConnection.Listener {
     }
 
     // EResult
-    private static final int INVALID_PASSWORD = 5, ACCESS_DENIED = 15, REVOKED = 26, EXPIRED = 27,
+    private static final int INVALID_PASSWORD = 5, LOGGED_IN_ELSEWHERE = 6, ACCESS_DENIED = 15, REVOKED = 26, EXPIRED = 27,
             REPLACED = 34, RATE_LIMIT = 84, THROTTLED = 87, INVALID_SIGNATURE = 121;
     // SteamID of "some individual account, public universe, desktop": the token says which one.
     private static final long ANY_ACCOUNT = 0x0110000100000000L;
-    static final long LINGER_MS = 60000, FIRST_RETRY_MS = 5000, MAX_RETRY_MS = 60000,
-            LIMITED_RETRY_MS = 15 * 60000;
+    static final long STATE_WAIT_MS = 5000, BLOCKED_WAIT_MS = 30000, LINGER_MS = 60000, FIRST_RETRY_MS = 5000, MAX_RETRY_MS = 60000,
+            ELSEWHERE_RETRY_MS = 120000, LIMITED_RETRY_MS = 15 * 60000;
 
     private final int app;
     private final Store store;
     private final Opener opener;
     private final ScheduledThreadPoolExecutor thread;
     // All of these belong to `thread`.
-    private boolean foreground, loggedOn, announced, gaveUp;
+    private boolean foreground, loggedOn, blocked, stateKnown, announced, gaveUp;
     private Wire wire;
     private int generation;  // of the connection: late events of an older one are ignored
     private long retry = FIRST_RETRY_MS;
@@ -158,7 +161,7 @@ public final class SteamSession implements SteamConnection.Listener {
         if (token == null) return;
         wire = opener.open(this);
         final int mine = ++generation;
-        loggedOn = announced = false;
+        loggedOn = announced = stateKnown = false;
         int id = store.loginId();
         // The log on's own id (the "private IP") tells this session from the player's others behind the same router:
         // with the same one, Steam would log the other off.
@@ -177,13 +180,15 @@ public final class SteamSession implements SteamConnection.Listener {
 
     @Override
     public void onMessage(final SteamConnection from, final SteamConnection.Packet p) {
-        if (p.emsg != SteamConnection.LOG_ON_RESPONSE && p.emsg != SteamConnection.LOGGED_OFF) return;
+        if (p.emsg != SteamConnection.LOG_ON_RESPONSE && p.emsg != SteamConnection.LOGGED_OFF
+                && p.emsg != SteamConnection.PLAYING_SESSION_STATE) return;
         post(new Step() {
             @Override
             public void run() throws IOException {
                 if (wire == null || !wire.is(from)) return;
                 if (p.emsg == SteamConnection.LOG_ON_RESPONSE) onLogOn(p);
-                else onLoggedOff(p.body().integer(1, SteamConnection.FAIL));
+                else if (p.emsg == SteamConnection.LOGGED_OFF) onLoggedOff(p.body().integer(1, SteamConnection.FAIL));
+                else onPlayingState(p.body());
             }
         }, 0);
     }
@@ -220,11 +225,34 @@ public final class SteamSession implements SteamConnection.Listener {
                 heartbeat = post(this, every);
             }
         }, every);
+        // Steam tells right after the log on when another device is playing. Without word of it, nobody is (longer waited
+        // for when it was blocked before). Being wrong is harmless: Steam logs this session off, not the other one.
+        post(new Step() {
+            @Override
+            public void run() throws IOException {
+                if (mine != generation || wire == null || stateKnown) return;
+                stateKnown = true;
+                blocked = false;
+                announce();
+            }
+        }, blocked ? BLOCKED_WAIT_MS : STATE_WAIT_MS);
+    }
+
+    private void onPlayingState(Proto.Message m) throws IOException {
+        boolean now = m.bool(2);
+        if (now != blocked) store.log(now ? "steam: playing on another device, not announced here" : "steam: free to play here");
+        blocked = now;
+        stateKnown = true;
+        if (blocked) announced = false;
         announce();
     }
 
     private void onLoggedOff(int result) {
         store.log("steam: logged off by Steam, result " + result);
+        if (result == LOGGED_IN_ELSEWHERE) {  // another device started playing: it keeps the session
+            blocked = true;
+            retry = ELSEWHERE_RETRY_MS;
+        }
         refused(result);
     }
 
@@ -241,7 +269,7 @@ public final class SteamSession implements SteamConnection.Listener {
 
     // Tells Steam what is being played, when that changed: the game in the foreground, nothing otherwise.
     private void announce() throws IOException {
-        if (wire == null || !loggedOn || announced == foreground) return;
+        if (wire == null || !loggedOn || !stateKnown || blocked || announced == foreground) return;
         Proto.Writer games = new Proto.Writer();
         if (foreground) {
             // Online, or the friends would see "offline" and no game.
@@ -256,7 +284,7 @@ public final class SteamSession implements SteamConnection.Listener {
     private void close() {
         cancel(heartbeat);
         generation++;
-        loggedOn = announced = false;
+        loggedOn = announced = stateKnown = false;
         Wire w = wire;
         wire = null;
         if (w != null) w.close();
