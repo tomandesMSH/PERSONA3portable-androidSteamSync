@@ -3,8 +3,9 @@
 #              all       every other achievement is unlocked
 #   state      verified    unlocks it on Steam
 #              unverified  only says, in the game and in the log, that it would
-# The numbers were read in the game's code and compared with Steam's descriptions; "verified" is for what was also seen
-# to work in the game.
+# How these were verified: the game's own function was run for every event and gave these numbers at these thresholds, each
+# number was compared with Steam's description, and both ways the game reports them (its code: 11, its scripts: 26) were
+# seen to work on a phone. The others were not each seen in the game.
 ACHIEVEMENT_000 = all | unverified | The Answer to Life: Earn all achievements.
 ACHIEVEMENT_001 = trophy 1 | unverified | Monorail Inspection Complete: Defeat the Priestess.
 ACHIEVEMENT_002 = trophy 2 | unverified | A New Persona-User: Defeat the Emperor and Empress.
