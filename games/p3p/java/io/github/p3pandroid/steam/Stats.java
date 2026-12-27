@@ -118,6 +118,9 @@ public final class Stats {
         crc = m.integer(3, 0);
     }
 
+    /** `value` with one bit moved and the others as they were. */
+    static int with(int value, int bit, boolean on) { return on ? value | 1 << bit : value & ~(1 << bit); }
+
     // ---- the schema: Valve's binary KeyValues ----
 
     static List<Achievement> parse(byte[] schema, Map<Integer, Integer> values, Map<Integer, int[]> times) throws IOException {
