@@ -17,7 +17,7 @@ namespace nx {
 
 constexpr uint64_t kP3pTitleId = 0x0100DCD01525A000ull;
 
-const game::Info game::kInfo = {"p3p", "Persona 3 Portable", kP3pTitleId, "io.github.p3pandroid", "private/p3p",
+const game::Info game::kInfo = {"p3p", "Persona 3 Portable", kP3pTitleId, "io.github.p3pandroid.steam", "private/p3p",
                                 0 /* system resource size */, nullptr /* build ID: any version */};
 
 namespace {
