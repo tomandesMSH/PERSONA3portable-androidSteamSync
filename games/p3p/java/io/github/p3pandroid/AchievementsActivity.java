@@ -1,6 +1,8 @@
 package io.github.p3pandroid;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -11,6 +13,7 @@ import android.widget.TextView;
 
 import java.io.IOException;
 import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -22,10 +25,12 @@ import io.github.p3pandroid.steam.SteamStats;
 import io.github.p3pandroid.steam.Stats;
 
 /**
- * The achievements of the player's own Steam account.
+ * The achievements of the player's own Steam account, and the only place where one can be unlocked or removed by hand: one
+ * at a time, asking first. The list always shows what Steam has, never what was asked of it.
  */
 public class AchievementsActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final List<Button> buttons = new ArrayList<>();
     private Account account;
     private SteamStats steam;
     private TextView status;
@@ -46,6 +51,8 @@ public class AchievementsActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
         LinearLayout card = Ui.card(this, root);
         card.addView(Ui.title(this, t("Logros de Steam", "Steam achievements")));
+        card.addView(Ui.hint(this, t("Los cambios se hacen en tu perfil real de Steam y tus amigos pueden verlos.",
+                "Changes are made on your real Steam profile, and your friends may see them.")));
         status = Ui.label(this, "");
         status.setPadding(0, 0, 0, Ui.dp(this, 10));
         card.addView(status);
@@ -76,6 +83,14 @@ public class AchievementsActivity extends Activity {
         work(t("Cargando los logros…", "Loading achievements…"), new Request() {
             @Override
             public List<Stats.Achievement> run() throws IOException { return steam.load(); }
+        });
+    }
+
+    private void change(final Stats.Achievement a) {
+        final boolean unlock = !a.unlocked;
+        work(t("Enviando a Steam…", "Sending to Steam…"), new Request() {
+            @Override
+            public List<Stats.Achievement> run() throws IOException { return steam.set(a.api, unlock); }
         });
     }
 
@@ -123,10 +138,12 @@ public class AchievementsActivity extends Activity {
 
     private void busy(boolean on) {
         retry.setEnabled(!on);
+        for (Button b : buttons) b.setEnabled(!on);
     }
 
     private void fill(List<Stats.Achievement> all) {
         list.removeAllViews();
+        buttons.clear();
         int unlocked = 0;
         for (Stats.Achievement a : all) {
             if (a.unlocked) unlocked++;
@@ -165,7 +182,32 @@ public class AchievementsActivity extends Activity {
             texts.addView(when);
         }
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        if (!a.restricted) {
+            Button b = Ui.action(this, a.unlocked ? t("Quitar", "Remove") : t("Desbloquear", "Unlock"), new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { ask(a); }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = Ui.dp(this, 12);
+            row.addView(b, lp);
+            buttons.add(b);
+        }
         card.addView(row);
+    }
+
+    private void ask(final Stats.Achievement a) {
+        String name = a.name(Lang.steam());
+        new AlertDialog.Builder(this)
+                .setTitle(a.unlocked ? Lang.f("¿Quitar «%s»?", "Remove “%s”?", name) : Lang.f("¿Desbloquear «%s»?", "Unlock “%s”?", name))
+                .setMessage(a.unlocked ? t("Se quitará de tu perfil de Steam. Si lo vuelves a conseguir tendrá otra fecha: la actual se pierde.",
+                        "It will be removed from your Steam profile. If you get it again it will have a new date: the current one is lost.")
+                        : t("Aparecerá en tu perfil de Steam con la fecha de hoy.", "It will appear on your Steam profile with today's date."))
+                .setPositiveButton(a.unlocked ? t("Quitar", "Remove") : t("Desbloquear", "Unlock"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) { change(a); }
+                })
+                .setNegativeButton(t("Cancelar", "Cancel"), null)
+                .show();
     }
 
     @Override
