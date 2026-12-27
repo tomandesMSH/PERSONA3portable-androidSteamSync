@@ -17,6 +17,11 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror -I games/p3p/import tests/p3p_maxwell_test.cpp -o "$RUNNER_TEMP/p3p-maxwell-test"
           "$RUNNER_TEMP/p3p-maxwell-test"
 
+      - name: Test the trophies
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -I games/p3p tests/p3p_trophies_test.cpp -o "$RUNNER_TEMP/p3p-trophies-test"
+          "$RUNNER_TEMP/p3p-trophies-test"
+
       - name: Build and test the P3P local shader compiler
         run: |
           docker run --rm -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
