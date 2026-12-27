@@ -67,27 +67,27 @@ public final class SteamSession implements SteamConnection.Listener {
     private long retry = FIRST_RETRY_MS, notBefore;  // System.nanoTime() / 1000000
     private ScheduledFuture<?> reconnect, heartbeat, linger;
 
-    public SteamSession(int app, Store store) {
-        this(app, store, new Opener() {
-            @Override
-            public Wire open(SteamConnection.Listener listener) throws IOException {
-                final SteamConnection c = SteamConnection.open(listener);
-                return new Wire() {
-                    @Override
-                    public void send(int emsg, Proto.Writer body) throws IOException { c.send(emsg, body); }
+    static final Opener REAL = new Opener() {
+        @Override
+        public Wire open(SteamConnection.Listener listener) throws IOException {
+            final SteamConnection c = SteamConnection.open(listener);
+            return new Wire() {
+                @Override
+                public void send(int emsg, Proto.Writer body) throws IOException { c.send(emsg, body); }
 
-                    @Override
-                    public void session(long steamId, int sessionId) { c.session(steamId, sessionId); }
+                @Override
+                public void session(long steamId, int sessionId) { c.session(steamId, sessionId); }
 
-                    @Override
-                    public void close() { c.close(); }
+                @Override
+                public void close() { c.close(); }
 
-                    @Override
-                    public boolean is(SteamConnection other) { return other == c; }
-                };
-            }
-        });
-    }
+                @Override
+                public boolean is(SteamConnection other) { return other == c; }
+            };
+        }
+    };
+
+    public SteamSession(int app, Store store) { this(app, store, REAL); }
 
     SteamSession(int app, Store store, Opener opener) {
         this.app = app;
