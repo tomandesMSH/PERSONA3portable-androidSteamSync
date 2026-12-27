@@ -164,6 +164,20 @@ public final class Proto {
             return f == null ? new byte[0] : f.data;
         }
 
+        /** A repeated fixed32, packed or not. */
+        public int[] fixed32s(int number) {
+            ByteArrayOutputStream all = new ByteArrayOutputStream();
+            for (Field f : fields) {
+                if (f.number != number) continue;
+                if (f.wire == FIXED32) for (int k = 0; k < 4; k++) all.write((int) (f.value >>> (8 * k)));
+                else if (f.wire == BYTES) all.write(f.data, 0, f.data.length / 4 * 4);
+            }
+            byte[] b = all.toByteArray();
+            int[] out = new int[b.length / 4];
+            for (int k = 0; k < out.length; k++) out[k] = (int) little(b, 4 * k, 4);
+            return out;
+        }
+
         public String string(int number) { return new String(bytes(number), StandardCharsets.UTF_8); }
 
         public List<Message> messages(int number) throws IOException {
