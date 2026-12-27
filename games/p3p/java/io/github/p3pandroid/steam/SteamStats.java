@@ -59,16 +59,19 @@ public final class SteamStats implements Closeable {
         void on(Stats stats) throws IOException;
     }
 
+    // A connection left open for a while may be dead without anyone knowing: then once more, on a new one.
     private synchronized List<Stats.Achievement> run(Work work) throws IOException {
-        if (link == null) link = new Link();
-        try {
-            work.on(link.stats);
-            return link.stats.achievements();
-        } catch (Stats.Refused e) {
-            throw e;
-        } catch (IOException e) {
-            drop();
-            throw e;
+        for (boolean fresh = link == null; ; fresh = true) {
+            if (link == null) link = new Link();
+            try {
+                work.on(link.stats);
+                return link.stats.achievements();
+            } catch (Stats.Refused e) {
+                throw e;
+            } catch (IOException e) {
+                drop();
+                if (fresh) throw e;
+            }
         }
     }
 
