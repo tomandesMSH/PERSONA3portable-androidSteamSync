@@ -1055,6 +1055,8 @@ final class Lang {
         put("%d of %d unlocked", "%d sur %d débloqués", "%d von %d freigeschaltet", "%d di %d sbloccati", "%d de %d desbloqueadas", "%d / %d 解除済み", "%d / %d 달성", "已解锁 %d / %d", "已解鎖 %d / %d");
         put("Hidden: tap to see the description (it may give away the story).", "Caché : touchez pour voir la description (elle peut révéler l'histoire).", "Versteckt: Tippe, um die Beschreibung zu sehen (sie kann die Handlung verraten).", "Nascosto: tocca per vedere la descrizione (può rivelare la storia).", "Oculta: toque para ver a descrição (pode revelar a história).", "非公開：タップすると説明を表示します（ネタバレの可能性があります）。", "숨김: 탭하면 설명이 표시됩니다(스토리가 노출될 수 있음).", "隐藏：点按查看说明（可能剧透）。", "隱藏：點按查看說明（可能劇透）。");
         put("Steam does not give this achievement's description.", "Steam ne donne pas la description de ce succès.", "Steam liefert keine Beschreibung dieser Errungenschaft.", "Steam non fornisce la descrizione di questo achievement.", "A Steam não informa a descrição desta conquista.", "この実績の説明はSteamから提供されていません。", "Steam에서 이 도전 과제의 설명을 제공하지 않습니다.", "Steam 未提供此成就的说明。", "Steam 未提供此成就的說明。");
+        put("Achievements", "Succès", "Errungenschaften", "Achievement", "Conquistas", "実績", "도전 과제", "成就", "成就");
+        put("Achievements: %s", "Succès : %s", "Errungenschaften: %s", "Achievement: %s", "Conquistas: %s", "実績：%s", "도전 과제: %s", "成就：%s", "成就：%s");
 
     }
 }

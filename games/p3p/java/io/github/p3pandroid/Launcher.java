@@ -111,6 +111,8 @@ public class Launcher extends Activity implements InputManager.InputDeviceListen
     Account steam;
     TextView steamStatus;
     Button steamButton;
+    LinearLayout steamAchievements;  // the row: only with an account
+    TextView steamCount;
     final List<TextView> steamPills = new ArrayList<>();
     static final int PICK_ZIP = 1, PICK_FOLDER = 2, PICK_GAME = 3, PICK_KEYS = 4, PICK_ICON = 5, PREPARE = 6, STEAM_LOGIN = 7;
 
@@ -661,6 +663,16 @@ public class Launcher extends Activity implements InputManager.InputDeviceListen
         });
         row.addView(steamButton);
         card.addView(row);
+        steamAchievements = new LinearLayout(this);
+        steamAchievements.setGravity(Gravity.CENTER_VERTICAL);
+        steamAchievements.setPadding(0, dp(5), 0, dp(5));
+        steamCount = Ui.label(this, "");
+        steamAchievements.addView(steamCount, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        steamAchievements.addView(Ui.action(this, t("Abrir", "Open"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { startActivity(new Intent(Launcher.this, AchievementsActivity.class)); }
+        }));
+        card.addView(steamAchievements);
     }
 
     void refreshSteam() {
@@ -669,6 +681,9 @@ public class Launcher extends Activity implements InputManager.InputDeviceListen
         Ui.setSelected(this, steamPills.get(1), on);
         steamStatus.setText(expired ? t("La sesión de Steam caducó: vuelve a iniciarla.", "Your Steam login expired: log in again.")
                 : in ? Lang.f("Sesión iniciada: %s", "Logged in as %s", steam.account()) : t("Sin sesión iniciada", "Not logged in"));
+        steamAchievements.setVisibility(on && in && !expired ? View.VISIBLE : View.GONE);
+        String count = steam.achievements();
+        steamCount.setText(count == null ? t("Logros", "Achievements") : Lang.f("Logros: %s", "Achievements: %s", count));
         steamButton.setText(in && !expired ? t("Cerrar sesión", "Log out") : t("Iniciar sesión", "Log in"));
     }
 
