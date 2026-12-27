@@ -132,6 +132,7 @@ public class AchievementsActivity extends Activity {
             if (a.unlocked) unlocked++;
             add(a);
         }
+        account.countAchievements(unlocked, all.size());
         account.log("steam: " + unlocked + " of " + all.size() + " achievements");
         String text = all.isEmpty() ? t("Steam no dio ningún logro para este juego.", "Steam gave no achievements for this game.")
                 : Lang.f("%d de %d desbloqueados", "%d of %d unlocked", unlocked, all.size());

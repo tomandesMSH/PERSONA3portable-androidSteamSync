@@ -96,7 +96,7 @@ public final class Account implements SteamSession.Store {
 
     public void logOut() {
         Properties p = load();
-        for (String k : new String[] {"account", "steamid", "iv", "token", "rejected"}) p.remove(k);
+        for (String k : new String[] {"account", "steamid", "iv", "token", "rejected", "achievements"}) p.remove(k);
         save(p);
         try {
             KeyStore ks = KeyStore.getInstance(STORE);
@@ -175,6 +175,11 @@ public final class Account implements SteamSession.Store {
         }
         return out.toByteArray();
     }
+
+    /** How many achievements the player had the last time they were looked at ("5/36"); null: never. */
+    public String achievements() { return load().getProperty("achievements"); }
+
+    public void countAchievements(int unlocked, int all) { put("achievements", unlocked + "/" + all); }
 
     @Override
     public void log(String line) { Log.i(TAG, line); }
