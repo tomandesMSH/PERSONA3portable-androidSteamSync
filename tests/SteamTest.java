@@ -117,6 +117,13 @@ public class SteamTest {
                 .equals(Arrays.asList("cmp1-fra1.steamserver.net:27020")), "server list");
     }
 
+    // ---- achievements ----
+
+    static void achievements() throws Exception {
+        Proto.Message m = Proto.Message.parse(hex("1501000000" + "1200" + "120802000000" + "03000000" + "1504000000"));
+        check(Arrays.equals(m.fixed32s(2), new int[] {1, 2, 3, 4}), "repeated fixed32, packed and not");
+    }
+
     // ---- the session, with a pretend Steam ----
 
     static final class Steam implements SteamSession.Opener, SteamSession.Store {
@@ -248,6 +255,7 @@ public class SteamTest {
             proto();
             webSocket();
             packets();
+            achievements();
             session();
         }
         System.out.println("steam checks passed");
