@@ -59,6 +59,19 @@ jobs:
           java -cp $classes io.github.p3pandroid.P3pPreparationTest
           if ($LASTEXITCODE) { throw "local cache checks failed" }
 
+      - name: Test the Steam client
+        shell: pwsh
+        run: |
+          $classes = Join-Path $env:RUNNER_TEMP "p3p-steam-tests"
+          New-Item -ItemType Directory -Force $classes | Out-Null
+          $steam = @("Proto", "WebSocket", "SteamConnection", "SteamLogin", "SteamSession") | ForEach-Object { "games/p3p/java/io/github/p3pandroid/steam/$_.java" }
+          javac -encoding UTF-8 --release 8 -d $classes @steam tests/SteamTest.java
+          if ($LASTEXITCODE) { throw "steam checks did not compile" }
+          java -cp $classes io.github.p3pandroid.steam.SteamTest
+          if ($LASTEXITCODE) { throw "steam checks failed" }
+          java -cp $classes io.github.p3pandroid.steam.SteamTest recovery
+          if ($LASTEXITCODE) { throw "steam recovery checks failed" }
+
       - name: cmake and ninja
         run: pip install cmake ninja
 
