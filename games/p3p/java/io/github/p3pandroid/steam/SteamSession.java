@@ -62,7 +62,7 @@ public final class SteamSession implements SteamConnection.Listener {
     private Wire wire;
     private int generation;  // of the connection: late events of an older one are ignored
     private long retry = FIRST_RETRY_MS;
-    private ScheduledFuture<?> reconnect, linger;
+    private ScheduledFuture<?> reconnect, heartbeat, linger;
 
     public SteamSession(int app, Store store) {
         this(app, store, new Opener() {
@@ -210,6 +210,16 @@ public final class SteamSession implements SteamConnection.Listener {
         loggedOn = true;
         retry = FIRST_RETRY_MS;
         wire.session(p.header.number(1, 0), p.header.integer(2, 0));
+        final int mine = generation;
+        final long every = 1000L * Math.max(5, Math.min(60, m.integer(2, 9)));
+        heartbeat = post(new Step() {
+            @Override
+            public void run() throws IOException {
+                if (mine != generation || wire == null) return;
+                wire.send(SteamConnection.HEARTBEAT, new Proto.Writer().bool(1, true));
+                heartbeat = post(this, every);
+            }
+        }, every);
         announce();
     }
 
@@ -244,6 +254,7 @@ public final class SteamSession implements SteamConnection.Listener {
     }
 
     private void close() {
+        cancel(heartbeat);
         generation++;
         loggedOn = announced = false;
         Wire w = wire;
