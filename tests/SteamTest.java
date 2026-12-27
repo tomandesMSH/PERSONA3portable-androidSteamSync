@@ -1,9 +1,11 @@
 package io.github.p3pandroid.steam;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
 
-/** Steam on the desktop JVM, without Steam: the wire format. */
+/** Steam on the desktop JVM, without Steam: the wire format and the WebSocket framing. */
 public class SteamTest {
     static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
 
@@ -45,8 +47,54 @@ public class SteamTest {
         fails(hex("08ffffffffffffffffffffff01"), "endless varint");
     }
 
+    static byte[] frame(int first, byte[] data) {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        b.write(first);
+        if (data.length < 126) b.write(data.length);
+        else {
+            b.write(126);
+            b.write(data.length >> 8);
+            b.write(data.length);
+        }
+        b.write(data, 0, data.length);
+        return b.toByteArray();
+    }
+
+    static byte[] join(byte[]... parts) {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        for (byte[] p : parts) b.write(p, 0, p.length);
+        return b.toByteArray();
+    }
+
+    static void webSocket() throws Exception {
+        check(WebSocket.accept("dGhlIHNhbXBsZSBub25jZQ==").equals("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="), "RFC 6455's accept key");
+        byte[] big = new byte[300];
+        Arrays.fill(big, (byte) 7);
+        ByteArrayOutputStream sent = new ByteArrayOutputStream();
+        WebSocket ws = new WebSocket(null, new ByteArrayInputStream(join(frame(0x82, big), frame(0x02, new byte[] {1, 2}),
+                frame(0x89, new byte[] {9}), frame(0x80, new byte[] {3}), frame(0x88, new byte[0]))), sent);
+        check(Arrays.equals(ws.receive(), big), "16-bit length");
+        check(Arrays.equals(ws.receive(), new byte[] {1, 2, 3}), "fragments with a ping between");
+        byte[] pong = sent.toByteArray();
+        check(pong.length == 7 && (pong[0] & 0xFF) == 0x8A && (pong[1] & 0xFF) == 0x81 && (pong[6] ^ pong[2]) == 9, "masked pong");
+        check(ws.receive() == null, "close");
+        for (int n : new int[] {0, 125, 126, 65535, 65536}) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            new WebSocket(null, new ByteArrayInputStream(new byte[0]), out).send(new byte[n]);
+            check(out.size() == n + 6 + (n < 126 ? 0 : n < 65536 ? 2 : 8), "frame of " + n);
+        }
+        for (byte[] bad : new byte[][] {frame(0x81, new byte[1]), frame(0x80, new byte[1]), hex("827f7fffffffffffffff"), hex("8205aa")}) {
+            try {
+                new WebSocket(null, new ByteArrayInputStream(bad), new ByteArrayOutputStream()).receive();
+                throw new AssertionError("a bad frame was taken");
+            } catch (IOException expected) {
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         proto();
+        webSocket();
         System.out.println("steam checks passed");
     }
 }
