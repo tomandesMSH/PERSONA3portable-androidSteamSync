@@ -52,6 +52,7 @@ Get the latest APK from the [GitHub Releases](https://github.com/voidsx-dev/p3p-
 - **Mod manager** — manage RomFS mods from inside the app, including CPK mods such as music replacers.
 - **Device diagnostics** — a read-only report of your device, memory, GPU, and game data.
 - **Steam presence** — optional, off by default: your own Steam account shows you in Persona 3 Portable while you play.
+- **Steam achievements** — see yours, and unlock or remove one by hand.
 - **Automatic language** — game text and subtitles follow your device language.
 - **Vulkan renderer** — graphics rendering through Vulkan.
 
@@ -119,6 +120,8 @@ Off by default. In the launcher's **Steam** card, turn it on and log in with you
 
 - Your password is sent to Steam encrypted and is never stored. The access token Steam gives is stored on the phone, encrypted with the Android Keystore. **Log out** deletes it; to revoke it at Steam too, remove the device in Steam's settings (Security, authorized devices).
 - If you are already playing on another device, that session is left alone and this one is not shown until it ends.
+- **Achievements** lists the game's achievements and which ones you have. You can unlock or remove them there, one at a time and after a confirmation. This changes your real Steam profile; removing one loses its date. Valve does not endorse tools that do this: use it at your own risk.
+- Achievements are not detected while you play yet: earning one in the game does not unlock it on Steam.
 - Without a connection, or if Steam fails, the game plays as usual.
 
 This fork is a separate app (`io.github.p3pandroid.steam`, "P3P Steam") and installs next to the original. Both use the same `Persona 3 Portable` folder (saves, settings, prepared shaders): do not run the two at the same time.
