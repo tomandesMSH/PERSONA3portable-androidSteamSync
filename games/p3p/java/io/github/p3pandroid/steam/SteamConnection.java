@@ -1,6 +1,7 @@
 package io.github.p3pandroid.steam;
 
 import java.io.ByteArrayInputStream;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -22,7 +23,7 @@ import javax.net.ssl.HttpsURLConnection;
  * (EMsg, with the top bit set: protobuf), the length of its header, the header and the body. Written from the protocol as
  * JavaSteam and SteamKit document it (THIRD_PARTY_NOTICES.md).
  */
-public final class SteamConnection {
+public final class SteamConnection implements Closeable {
     // EMsg
     static final int MULTI = 1, SERVICE_RESPONSE = 147, SERVICE_CALL = 151, HEARTBEAT = 703, LOG_OFF = 706,
             CHANGE_STATUS = 716, GAMES_PLAYED = 742, LOG_ON_RESPONSE = 751, LOGGED_OFF = 757, LOG_ON = 5514,
@@ -31,6 +32,13 @@ public final class SteamConnection {
     static final int OK = 1, FAIL = 2;
     static final int PROTOCOL = 65581;
     private static final int PROTO_FLAG = 0x80000000, CONNECT_MS = 10000, SILENCE_MS = 90000, CALL_MS = 20000;
+
+    /** Told about messages and the end of the connection, on the connection's own thread. */
+    public interface Listener {
+        void onMessage(SteamConnection from, Packet p);
+
+        void onClosed(SteamConnection from);
+    }
 
     public static final class Packet {
         public final int emsg;
@@ -47,6 +55,28 @@ public final class SteamConnection {
         public Proto.Message body() throws IOException { return Proto.Message.parse(raw); }
 
         int result() { return header.integer(13, FAIL); }
+    }
+
+    private final WebSocket socket;
+    private final Listener listener;
+    private volatile long steamId;
+    private volatile int sessionId;
+
+    /** Connects to the least loaded server that answers and says hello. */
+    public static SteamConnection open(Listener listener) throws IOException {
+        IOException last = null;
+        int tries = 0;
+        for (String server : servers()) {
+            if (tries++ == 3) break;
+            int colon = server.lastIndexOf(':');
+            try {
+                return new SteamConnection(WebSocket.connect(server.substring(0, colon),
+                        Integer.parseInt(server.substring(colon + 1)), "/cmsocket/", CONNECT_MS, SILENCE_MS), listener);
+            } catch (IOException e) {
+                last = e;
+            }
+        }
+        throw last != null ? last : new IOException("no Steam servers");
     }
 
     static List<String> servers() throws IOException {
@@ -70,9 +100,53 @@ public final class SteamConnection {
         return out;
     }
 
+    private SteamConnection(WebSocket socket, Listener listener) throws IOException {
+        this.socket = socket;
+        this.listener = listener;
+        try {
+            send(HELLO, new Proto.Writer().uint32(1, PROTOCOL));
+        } catch (IOException e) {
+            socket.close();
+            throw e;
+        }
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() { read(); }
+        }, "steam-read");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** What Steam answered to the log on: every later message carries them. */
+    void session(long steamId, int sessionId) {
+        this.steamId = steamId;
+        this.sessionId = sessionId;
+    }
+
+    private Proto.Writer header() { return new Proto.Writer().fixed64(1, steamId).varint(2, sessionId); }
+
     static byte[] pack(int emsg, byte[] header, byte[] body) {
         return ByteBuffer.allocate(8 + header.length + body.length).order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(emsg | PROTO_FLAG).putInt(header.length).put(header).put(body).array();
+    }
+
+    void send(int emsg, Proto.Writer body) throws IOException {
+        socket.send(pack(emsg, header().toByteArray(), body.toByteArray()));
+    }
+
+    private void read() {
+        try {
+            for (byte[] m; (m = socket.receive()) != null; )
+                for (Packet p : unpack(m)) deliver(p);
+        } catch (Throwable ignored) {  // the network went away, or Steam sent nonsense: closed, and never the game's problem
+        } finally {
+            close();
+            listener.onClosed(this);
+        }
+    }
+
+    private void deliver(Packet p) {
+        listener.onMessage(this, p);
     }
 
     /** The messages in one WebSocket message: itself, or those a Multi carries (gzipped or not). */
@@ -111,5 +185,10 @@ public final class SteamConnection {
             out.write(buf, 0, n);
         }
         return out.toByteArray();
+    }
+
+    @Override
+    public void close() {
+        socket.close();
     }
 }
