@@ -422,35 +422,14 @@ void install_mod_cpk() {
 
 // ---- trophies (trophies.h) ------------------------------------------------------------------------------------
 
-uint64_t g_trophy_event_orig = 0, g_trophy_award_orig = 0;
-std::atomic<uint64_t> g_trophies{0};       // earned and not collected yet, a bit each
-std::atomic<uint64_t> g_registered[4];     // the compendium at the last look
-std::atomic<bool> g_registered_known{false};
-thread_local p3p_trophies::Before t_before;
+uint64_t g_trophy_award_orig = 0;
+std::atomic<uint64_t> g_trophies{0};  // awarded and not collected yet, a bit each
 
-const uint8_t* trophy_state() { return *reinterpret_cast<const uint8_t* const*>(g_main_base + p3p_trophies::kSavePointer); }
-
-void trophy_event_hook(CPU& c) {
-    using namespace p3p_trophies;
-    Before b = counters(reinterpret_cast<const uint32_t*>(trophy_state() + kCounters));
-    b.stats_maxed = c.x[30] == g_main_base + kStatsAlreadyMaxed;
-    // Reported right after the Persona was registered: what there was before comes from the last look (at most half a
-    // second old). The game has just used the table itself.
-    if (uint32_t(c.x[0]) == 23 && g_registered_known.load()) {
-        uint64_t bits[4];
-        for (int i = 0; i < 4; i++) bits[i] = g_registered[i].load();
-        const uint8_t* const* table = *reinterpret_cast<const uint8_t* const* const*>(g_main_base + kPersonaTable);
-        if (*table) b.compendium = compendium_percent(bits, *table);
-    }
-    t_before = b;
-    call(c, g_trophy_event_orig);
-}
-
+// The game awards a trophy each time its condition holds, also when the save had met it before: that counts too.
 void trophy_award_hook(CPU& c) {
-    const int trophy = int(uint32_t(c.x[0]));
-    const bool fresh = p3p_trophies::fresh(trophy, t_before);
-    log("p3p: trophy %d%s", trophy, fresh ? "" : " (met before: not counted)");
-    if (fresh) g_trophies.fetch_or(1ull << trophy);
+    const uint32_t trophy = uint32_t(c.x[0]);
+    log("p3p: trophy %u", trophy);
+    if (trophy >= 1 && trophy <= 35) g_trophies.fetch_or(1ull << trophy);
     call(c, g_trophy_award_orig);
 }
 
@@ -464,9 +443,7 @@ void install_trophies() {
         log("p3p: trophies: another version of the game: not detected");
         return;
     }
-    // Without the event's hook nothing is known of before: then no award is listened to either.
-    g_trophy_event_orig = hook_function(g_main_base + kEvent, trophy_event_hook);
-    if (g_trophy_event_orig) g_trophy_award_orig = hook_function(g_main_base + kAward, trophy_award_hook);
+    g_trophy_award_orig = hook_function(g_main_base + kAward, trophy_award_hook);
     log("p3p: trophies: %s", g_trophy_award_orig ? "ok" : "FAILED");
 }
 
@@ -533,18 +510,20 @@ void game::renderer_start() { log("p3p: renderer_start"); }
 void game::first_frame() { log("p3p: first_frame"); }
 
 #if defined(__ANDROID__)
-// The trophies earned since the last call, a bit each. GameActivity asks twice a second while Steam is on; that is also
-// when the compendium is looked at (trophy_event_hook).
+// The trophies to unlock that no earlier call gave, a bit each: those the game awarded and those the loaded save had
+// reached already. GameActivity asks twice a second while Steam is on, always on the same thread.
 extern "C" JNIEXPORT jlong JNICALL Java_io_github_p3pandroid_GameActivity_nativeTrophies(JNIEnv*, jclass) {
     using namespace p3p_trophies;
+    static Looks looks;
+    static uint64_t given = 0;
     if (!g_trophy_award_orig) return 0;
-    const uint8_t* state = trophy_state();
-    uint64_t bits[4] = {};
-    for (int i = 0; i < kPersonas; i++)
-        if (state[kCompendium + i * kCompendiumStride] & 1) bits[i / 64] |= 1ull << (i % 64);
-    for (int i = 0; i < 4; i++) g_registered[i].store(bits[i]);
-    g_registered_known.store(true);
-    return jlong(g_trophies.exchange(0));
+    const uint8_t* state = *reinterpret_cast<const uint8_t* const*>(g_main_base + kSavePointer);
+    const uint64_t past =
+        looks.look(state ? reached(reinterpret_cast<const uint32_t*>(state + kCounters)) : 0) & ~given;
+    if (past) log("p3p: trophies the save had reached: %llx", (unsigned long long)past);
+    const uint64_t fresh = (g_trophies.exchange(0) | past) & ~given;
+    given |= fresh;
+    return jlong(fresh);
 }
 #endif
 

@@ -1,5 +1,5 @@
 # Which achievement each thing the game reports is: <Steam's API name> = <condition> | <state> | <Steam's name: description>
-#   condition  trophy N  the game awards its own trophy N (games/p3p/trophies.h) and it was not met before
+#   condition  trophy N  the game awards its own trophy N, or the loaded save had reached it (games/p3p/trophies.h)
 #              all       every other achievement is unlocked
 #   state      verified    unlocks it on Steam
 #              unverified  only says, in the game and in the log, that it would

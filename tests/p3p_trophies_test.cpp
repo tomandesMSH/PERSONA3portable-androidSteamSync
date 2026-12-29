@@ -1,4 +1,4 @@
-// The trophies a save already had must not count again (games/p3p/trophies.h).
+// What a save had already reached (games/p3p/trophies.h).
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>
@@ -7,28 +7,32 @@
 
 #define CHECK(x) do { if (!(x)) { std::printf("line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
 
+static uint64_t bits(std::initializer_list<int> trophies) {
+    uint64_t out = 0;
+    for (int t : trophies) out |= 1ull << t;
+    return out;
+}
+
 int main() {
     using namespace p3p_trophies;
     uint32_t c[0x100 / 4] = {};
-    c[0xc8 / 4] = 49, c[0xcc / 4] = 9, c[0xd0 / 4] = 1, c[0xd4 / 4] = 49, c[0xd8 / 4] = 99, c[0xdc / 4] = 4;
-    Before b = counters(c);
-    b.compendium = 49;
-    for (int t = 1; t <= 35; t++) CHECK(fresh(t, b));
-    CHECK(!fresh(0, b) && !fresh(36, b) && !fresh(-1, b));
-    c[0xc8 / 4] = 50, c[0xcc / 4] = 10, c[0xd0 / 4] = 0x11, c[0xd4 / 4] = 50, c[0xd8 / 4] = 100, c[0xdc / 4] = 5;
-    b = counters(c);
-    b.compendium = 50, b.stats_maxed = true;
-    for (int t : {10, 15, 20, 23, 24, 25, 30, 31}) CHECK(!fresh(t, b));
-    CHECK(fresh(17, b) && fresh(19, b) && fresh(18, b) && fresh(1, b));
-    b.links = 22, b.compendium = 100;
-    CHECK(!fresh(17, b) && !fresh(19, b));
-    CHECK(!fresh(24, Before()));  // unknown: as if it was met
+    uint32_t &fusions = c[0xc8 / 4], &links = c[0xcc / 4], &leads = c[0xd0 / 4];
+    uint32_t &all_out = c[0xd4 / 4], &weaknesses = c[0xd8 / 4], &bought = c[0xdc / 4];
+    CHECK(reached(c) == 0);  // a new game
+    fusions = 49, leads = 1, all_out = 49, weaknesses = 99, bought = 4;
+    CHECK(reached(c) == 0);
+    leads = 0x10;
+    CHECK(reached(c) == 0);
+    links = 9;
+    CHECK(reached(c) == bits({18}));
+    fusions = 50, links = 10, leads = 0x11, all_out = 50, weaknesses = 100, bought = 5;
+    CHECK(reached(c) == bits({10, 18, 20, 23, 25, 30, 31}));
+    links = 22;
+    CHECK(reached(c) == bits({10, 18, 19, 20, 23, 25, 30, 31}));
+    all_out = 0xcdcdcdcd;  // not a save
+    CHECK(reached(c) == 0);
 
-    uint8_t table[kPersonas * 14] = {};
-    for (int i = 200; i < kPersonas; i++) table[i * 14 + 1] = 3;  // not in the compendium
-    uint64_t bits[4] = {~0ull, 0, 0, ~0ull};
-    CHECK(compendium_percent(bits, table) == (64 + 8) * 100 / 200);
-    bits[1] = bits[2] = ~0ull;
-    CHECK(compendium_percent(bits, table) == 100);
+    Looks l;
+    CHECK(l.look(6) == 0 && l.look(2) == 2 && l.look(4) == 0 && l.look(4) == 4);
     std::puts("trophy checks passed");
 }

@@ -59,7 +59,7 @@ public class GameActivity extends NativeActivity {
     private Rules rules;  // null: achievements are not detected
     private final Handler clock = new Handler(Looper.getMainLooper());
 
-    // The trophies the game awarded since the last call, a bit each (games/p3p/game.cpp).
+    // The trophies the game awarded, or the save had reached, that no earlier call gave: a bit each (games/p3p/game.cpp).
     private static native long nativeTrophies();
 
     @Override
@@ -120,7 +120,7 @@ public class GameActivity extends NativeActivity {
             if ((earned & 1) == 0) continue;
             Rules.Rule r = rules.trophy(k);
             if (r == null) continue;
-            account.log("steam: the game awarded trophy " + k + ": " + r.api + (r.verified ? "" : ", not verified: not unlocked"));
+            account.log("steam: trophy " + k + ": " + r.api + (r.verified ? "" : ", not verified: not unlocked"));
             if (r.verified) steam.unlock(r.api);
             else Toast.makeText(getApplicationContext(), Lang.f("Prueba: «%s» se desbloquearía ahora", "Test: “%s” would unlock now", r.title), Toast.LENGTH_LONG).show();
         }

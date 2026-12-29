@@ -6,6 +6,7 @@ Added
 
 - Steam (optional, off by default): log in with your own account from the launcher and Steam shows you in Persona 3 Portable while the game is in the foreground. A session on another device is never interrupted.
 - Steam achievements: a screen in the launcher with the game's achievements, where one can be unlocked or removed by hand. During play, the game's own trophies unlock them; one earned offline waits for a connection.
+- Steam achievements for past progress: what the loaded save had already reached is unlocked too, where the game keeps count of it (see the README).
 - This fork has its own package (io.github.p3pandroid.steam), so it installs next to the original app. It is no longer debuggable, and its private files are left out of backups.
 
 Changed
