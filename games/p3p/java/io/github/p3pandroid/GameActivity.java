@@ -62,6 +62,9 @@ public class GameActivity extends NativeActivity {
     // The trophies the game awarded, or the save had reached, that no earlier call gave: a bit each (games/p3p/game.cpp).
     private static native long nativeTrophies();
 
+    // A line in nx.log.
+    private static native void nativeLog(String line);
+
     @Override
     protected void onCreate(Bundle state) {
         // Before super.onCreate: that is what starts the native side, which reads these at start.
@@ -83,7 +86,15 @@ public class GameActivity extends NativeActivity {
         super.onCreate(state);
         liveConfig = Launcher.readConfig(new java.io.File(Launcher.dataDir(), "config.txt"));
         try {
+            System.loadLibrary("p3p");  // loaded already, by NativeActivity: this lets the native methods be found
+            Account.sink = new Account.Sink() {
+                @Override
+                public void line(String text) { nativeLog(text); }
+            };
             account = new Account(getApplicationContext());
+            account.log("steam: app build " + getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode() + ", turned "
+                    + (account.enabled() ? "on" : "off") + ", " + (account.loggedIn() ? "logged in" : "not logged in")
+                    + (account.expired() ? ", login expired" : ""));
             if (account.enabled() && account.loggedIn()) steam = new SteamSession(STEAM_APP, account, new SteamSession.Unlocked() {
                 @Override
                 public void unlocked(Stats.Achievement a) { showUnlocked(a.name(Lang.steam())); }
@@ -96,7 +107,6 @@ public class GameActivity extends NativeActivity {
     private void detect() {
         try (Reader in = new InputStreamReader(getAssets().open("achievements.txt"), StandardCharsets.UTF_8)) {
             Rules read = Rules.read(in);
-            System.loadLibrary("p3p");  // loaded already, by NativeActivity: this lets nativeTrophies() find it
             nativeTrophies();
             rules = read;
         } catch (Throwable e) {

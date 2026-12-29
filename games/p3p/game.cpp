@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -422,8 +423,32 @@ void install_mod_cpk() {
 
 // ---- trophies (trophies.h) ------------------------------------------------------------------------------------
 
-uint64_t g_trophy_award_orig = 0;
+uint64_t g_trophy_event_orig = 0, g_trophy_award_orig = 0;
 std::atomic<uint64_t> g_trophies{0};  // awarded and not collected yet, a bit each
+
+// What the activity has to say (Steam) waits here until the log can be opened: it starts before the runtime does.
+std::mutex g_activity_lock;
+bool g_activity_ready = false;
+std::vector<std::string> g_activity_lines;
+
+void activity_log(const std::string& line) {
+    std::lock_guard lk(g_activity_lock);
+    if (g_activity_ready) log("%s", line.c_str());
+    else g_activity_lines.push_back(line);
+}
+
+void activity_log_ready() {
+    std::lock_guard lk(g_activity_lock);
+    g_activity_ready = true;
+    for (const std::string& line : g_activity_lines) log("%s", line.c_str());
+    g_activity_lines.clear();
+}
+
+// Only for the log: whether the game reports a thing at all, trophy or not.
+void trophy_event_hook(CPU& c) {
+    log("p3p: event %u, value %u, count %u (lr %s)", uint32_t(c.x[0]), uint32_t(c.x[1]), uint32_t(c.x[2]), describe(c.x[30]).c_str());
+    call(c, g_trophy_event_orig);
+}
 
 // The game awards a trophy each time its condition holds, also when the save had met it before: that counts too.
 void trophy_award_hook(CPU& c) {
@@ -444,7 +469,8 @@ void install_trophies() {
         return;
     }
     g_trophy_award_orig = hook_function(g_main_base + kAward, trophy_award_hook);
-    log("p3p: trophies: %s", g_trophy_award_orig ? "ok" : "FAILED");
+    g_trophy_event_orig = hook_function(g_main_base + kEvent, trophy_event_hook);
+    log("p3p: trophies: %s, events: %s", g_trophy_award_orig ? "ok" : "FAILED", g_trophy_event_orig ? "ok" : "FAILED");
 }
 
 void hid_nop(CPU& c) { c.x[0] = 0; }
@@ -505,6 +531,7 @@ void game::after_init() {
     if (g_main_base) scan_plt();
     install_mod_cpk();
     install_trophies();
+    activity_log_ready();
 }
 void game::renderer_start() { log("p3p: renderer_start"); }
 void game::first_frame() { log("p3p: first_frame"); }
@@ -518,12 +545,30 @@ extern "C" JNIEXPORT jlong JNICALL Java_io_github_p3pandroid_GameActivity_native
     static uint64_t given = 0;
     if (!g_trophy_award_orig) return 0;
     const uint8_t* state = *reinterpret_cast<const uint8_t* const*>(g_main_base + kSavePointer);
+    if (state) {  // the counters, when they change
+        static uint32_t shown[6] = {};
+        const uint32_t* now = reinterpret_cast<const uint32_t*>(state + kCounters + 0xc8);
+        uint32_t copy[6];
+        std::memcpy(copy, now, sizeof copy);
+        if (std::memcmp(shown, copy, sizeof copy) != 0) {
+            std::memcpy(shown, copy, sizeof copy);
+            log("p3p: save: fusions %u, links %u, leads %x, all-out %u, weaknesses %u, bought %u", copy[0], copy[1], copy[2],
+                copy[3], copy[4], copy[5]);
+        }
+    }
     const uint64_t past =
         looks.look(state ? reached(reinterpret_cast<const uint32_t*>(state + kCounters)) : 0) & ~given;
     if (past) log("p3p: trophies the save had reached: %llx", (unsigned long long)past);
     const uint64_t fresh = (g_trophies.exchange(0) | past) & ~given;
     given |= fresh;
     return jlong(fresh);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_io_github_p3pandroid_GameActivity_nativeLog(JNIEnv* env, jclass, jstring line) {
+    const char* s = env->GetStringUTFChars(line, nullptr);
+    if (!s) return;
+    activity_log(s);
+    env->ReleaseStringUTFChars(line, s);
 }
 #endif
 

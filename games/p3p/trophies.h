@@ -8,6 +8,7 @@
 namespace p3p_trophies {
 
 constexpr uint64_t kTextSize = 0x38d0a0;
+constexpr uint64_t kEvent = 0x229f70;       // (event, value, count)
 constexpr uint64_t kAward = 0x26c700;       // (trophy)
 constexpr uint64_t kSavePointer = 0x70e800;  // -> the state that goes into a save
 constexpr uint64_t kCounters = 0x4fe8;

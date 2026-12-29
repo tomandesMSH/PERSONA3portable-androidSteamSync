@@ -217,6 +217,18 @@ public final class Account implements SteamSession.Store {
         if (p.remove(queuePrefix() + api) != null) save(queue, p);
     }
 
+    /** Where the log goes besides the system's. */
+    public interface Sink {
+        void line(String text);
+    }
+
+    /** Null: nowhere. The game's process sends it to nx.log. */
+    public static volatile Sink sink;
+
     @Override
-    public void log(String line) { Log.i(TAG, line); }
+    public void log(String line) {
+        Log.i(TAG, line);
+        Sink s = sink;
+        if (s != null) s.line(line);
+    }
 }
