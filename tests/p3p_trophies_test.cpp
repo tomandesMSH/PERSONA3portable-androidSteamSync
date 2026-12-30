@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <initializer_list>
 
+#include "callers.h"
 #include "trophies.h"
 
 #define CHECK(x) do { if (!(x)) { std::printf("line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
@@ -34,5 +35,12 @@ int main() {
 
     Looks l;
     CHECK(l.look(6) == 0 && l.look(2) == 2 && l.look(4) == 0 && l.look(4) == 4);
+    // stp x29, x30, [sp, #-48]! / nop / bl +8 / ret / b -8 / nop
+    const uint32_t code[] = {0xa9bd7bfd, 0xd503201f, 0x94000002, 0xd65f03c0, 0x17fffffe, 0xd503201f};
+    using namespace p3p_callers;
+    CHECK(branch(code[2], 8) == 16 && branch(code[4], 16) == 8 && branch(code[0], 0) == -1);
+    CHECK((sites(code, sizeof code, {8, 16}) == std::vector<uint64_t>{8, 16}));
+    CHECK(prologue(code[0]) && prologue(0xd10083ff) && prologue(0xf81e0ff3) && !prologue(code[1]) && !prologue(0xa90157f6));
+    CHECK(!prologue(0x910083ff) && !prologue(0xa8c37bfd));  // the epilogues
     std::puts("trophy checks passed");
 }
