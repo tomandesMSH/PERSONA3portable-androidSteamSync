@@ -1,7 +1,9 @@
 // Who calls a function of the game: its direct branches, and the start of the function each one is in. For the log only.
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace p3p_callers {
@@ -40,6 +42,29 @@ inline std::vector<uint64_t> sites(const uint32_t* text, uint64_t size, const st
                 out.push_back(at);
                 break;
             }
+    }
+    return out;
+}
+
+// Which of `targets` the code makes the address of (adrp, then add or a load from it, close by), and where.
+inline std::vector<std::pair<uint64_t, uint64_t>> references(const uint32_t* text, uint64_t size, const std::vector<uint64_t>& targets) {
+    std::vector<uint64_t> sorted = targets;
+    std::sort(sorted.begin(), sorted.end());
+    std::vector<std::pair<uint64_t, uint64_t>> out;
+    for (uint64_t k = 0; k < size / 4; k++) {
+        const uint32_t a = text[k];
+        if ((a & 0x9F000000u) != 0x90000000u) continue;
+        int64_t pages = int64_t((a >> 5 & 0x7FFFF) << 2 | (a >> 29 & 3));
+        if (pages & 0x100000) pages -= 0x200000;
+        const uint64_t page = (k * 4 & ~0xFFFull) + uint64_t(pages * 4096);
+        for (uint64_t i = k + 1; i < size / 4 && i <= k + 12; i++) {
+            const uint32_t w = text[i];
+            if ((w >> 5 & 31) != (a & 31)) continue;
+            uint64_t low = w >> 10 & 0xFFF;
+            if ((w & 0x3B000000u) == 0x39000000u) low <<= w >> 30;  // a load or store with an offset
+            else if ((w & 0xFFC00000u) != 0x91000000u) continue;    // add
+            if (std::binary_search(sorted.begin(), sorted.end(), page + low)) out.push_back({page + low, i * 4});
+        }
     }
     return out;
 }

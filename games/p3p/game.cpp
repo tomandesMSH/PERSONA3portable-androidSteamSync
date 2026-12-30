@@ -1,4 +1,5 @@
 // Persona 3 Portable (Nintendo Switch): what the shared runtime needs to know about the game.
+#include <array>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -14,11 +15,12 @@
 #include <nx/runtime.h>
 
 #include "platform.h"
-#include "callers.h"
 #include "trophies.h"
 
 #if defined(__ANDROID__)
 #include <jni.h>
+
+#include "inspect.h"
 #endif
 
 namespace nx {
@@ -459,42 +461,6 @@ void trophy_award_hook(CPU& c) {
     call(c, g_trophy_award_orig);
 }
 
-// The code around every place that reports an event or awards a trophy, and around the callers of those functions, to
-// find out from a log why the game does not report what happens in battles. On the first look only, before the hooks.
-void log_trophy_callers(const LoadedModule& m) {
-    using namespace p3p_callers;
-    const uint32_t* text = reinterpret_cast<const uint32_t*>(m.base);
-    const uint64_t size = m.info->text_size;
-    // Each with the entry before it that sets a default argument and jumps to it.
-    std::vector<uint64_t> targets = {p3p_trophies::kEvent - 0x10, p3p_trophies::kEvent, p3p_trophies::kAward - 0x10,
-                                     p3p_trophies::kAward};
-    for (int level = 1; level <= 2; level++) {
-        std::vector<uint64_t> starts;
-        size_t shown = 0;
-        for (uint64_t at : sites(text, size, targets)) {
-            if (++shown > 200) break;
-            const uint64_t from = start(text, at);
-            if (std::find(starts.begin(), starts.end(), from) == starts.end()) starts.push_back(from);
-            log("p3p: caller %d: %llx -> %llx, in %llx", level, (unsigned long long)at,
-                (unsigned long long)branch(text[at / 4], at), (unsigned long long)from);
-            const uint64_t first = at > 4 * 48 ? at - 4 * 48 : 0;
-            for (uint64_t k = first; k < at + 4 * 16 && k + 32 <= size; k += 32) {
-                const uint32_t* w = text + k / 4;
-                log("p3p: code %llx: %08x %08x %08x %08x %08x %08x %08x %08x", (unsigned long long)k, w[0], w[1], w[2], w[3],
-                    w[4], w[5], w[6], w[7]);
-            }
-        }
-        // Tables of functions (the scripts' commands) hold their addresses.
-        for (uint64_t at = (size + 7) & ~7ull; at + 8 <= m.info->data + m.info->data_size; at += 8) {
-            const uint64_t v = *reinterpret_cast<const uint64_t*>(m.base + at) - m.base;
-            if (v < size && (std::find(targets.begin(), targets.end(), v) != targets.end() ||
-                             std::find(starts.begin(), starts.end(), v) != starts.end()))
-                log("p3p: pointer %d: %llx holds %llx", level, (unsigned long long)at, (unsigned long long)v);
-        }
-        targets = starts;
-    }
-}
-
 void install_trophies() {
     using namespace p3p_trophies;
     const LoadedModule* m = g_main_base ? module_at(g_main_base) : nullptr;
@@ -505,9 +471,11 @@ void install_trophies() {
         log("p3p: trophies: another version of the game: not detected");
         return;
     }
-    log_trophy_callers(*m);
     g_trophy_award_orig = hook_function(g_main_base + kAward, trophy_award_hook);
     g_trophy_event_orig = hook_function(g_main_base + kEvent, trophy_event_hook);
+#if defined(__ANDROID__)
+    p3p_inspect::run(*m);
+#endif
     log("p3p: trophies: %s, events: %s", g_trophy_award_orig ? "ok" : "FAILED", g_trophy_event_orig ? "ok" : "FAILED");
 }
 

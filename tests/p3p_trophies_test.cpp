@@ -42,5 +42,9 @@ int main() {
     CHECK((sites(code, sizeof code, {8, 16}) == std::vector<uint64_t>{8, 16}));
     CHECK(prologue(code[0]) && prologue(0xd10083ff) && prologue(0xf81e0ff3) && !prologue(code[1]) && !prologue(0xa90157f6));
     CHECK(!prologue(0x910083ff) && !prologue(0xa8c37bfd));  // the epilogues
+    // adrp x0, 0x4c7000 / add x0, x0, #0x40a, as at main+229fc0
+    std::vector<uint32_t> far(0x229fc0 / 4 + 4, 0xd503201f);
+    far[0x229fc0 / 4] = 0xd00014e0, far[0x229fc4 / 4] = 0x91102800;
+    CHECK((references(far.data(), far.size() * 4, {0x4c740a}).size() == 1));
     std::puts("trophy checks passed");
 }

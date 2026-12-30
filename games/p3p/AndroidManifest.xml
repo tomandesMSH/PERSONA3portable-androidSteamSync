@@ -7,7 +7,7 @@
      The package is not the original app's (io.github.p3pandroid, still the Java package): the two install side by side. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.p3pandroid.steam"
-    android:versionCode="16"
+    android:versionCode="17"
     android:versionName="0.6.0">
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
